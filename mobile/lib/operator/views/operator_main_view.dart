@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../services/dummy_operator_service.dart';
+import '../services/operator_service.dart';
 import 'auth/operator_login_view.dart';
 import 'dashboard/operator_dashboard_view.dart';
 import 'menu/menu_list_view.dart';
@@ -13,7 +13,7 @@ class OperatorMainView extends StatefulWidget {
 }
 
 class _OperatorMainViewState extends State<OperatorMainView> {
-  final DummyOperatorService _service = DummyOperatorService();
+  final OperatorService _service = OperatorService();
   int _currentIndex = 0; // Default to Dashboard (Tab 0)
 
   @override

@@ -1,14 +1,14 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smart_heat/operator/models/menu_model.dart';
 import 'package:smart_heat/operator/models/sales_report_model.dart';
-import 'package:smart_heat/operator/services/dummy_operator_service.dart';
+import 'package:smart_heat/operator/services/operator_service.dart';
 
 void main() {
   group('DummyOperatorService Tests', () {
-    late DummyOperatorService service;
+    late OperatorService service;
 
     setUp(() {
-      service = DummyOperatorService();
+      service = OperatorService();
     });
 
     test('Initial menus and categories are populated', () {

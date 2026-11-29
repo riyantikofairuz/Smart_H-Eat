@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../constants/app_colors.dart';
 import '../../models/menu_model.dart';
-import '../../services/dummy_operator_service.dart';
+import '../../services/operator_service.dart';
 import '../../widgets/operator_bottom_nav.dart';
 import '../../widgets/operator_header.dart';
 import 'add_menu_view.dart'; // for DashedRectPainter
@@ -23,7 +23,7 @@ class EditMenuView extends StatefulWidget {
 }
 
 class _EditMenuViewState extends State<EditMenuView> {
-  final DummyOperatorService _service = DummyOperatorService();
+  final OperatorService _service = OperatorService();
   late TextEditingController _nameController;
 
   late MenuModel _menu;
@@ -120,7 +120,7 @@ class _EditMenuViewState extends State<EditMenuView> {
     );
   }
 
-  void _handleSimpanMenu() {
+  Future<void> _handleSimpanMenu() async {
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     final name = _nameController.text.trim();
     if (name.isEmpty) {
@@ -149,10 +149,17 @@ class _EditMenuViewState extends State<EditMenuView> {
       spiciness: _selectedSpiciness,
       stock: _stockCount.clamp(0, 10),
       slotCapacity: 10,
-      imageUrl: _selectedImageNotice ?? _menu.imageUrl,
+      imageUrl: _menu.imageUrl,
     );
 
-    _service.updateMenu(updated);
+    final error = await _service.updateMenuRemote(updated);
+    if (!mounted) return;
+    if (error != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error), backgroundColor: AppColors.deleteRed),
+      );
+      return;
+    }
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(

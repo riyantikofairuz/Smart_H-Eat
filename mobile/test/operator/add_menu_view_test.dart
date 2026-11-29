@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:smart_heat/operator/services/dummy_operator_service.dart';
+import 'package:smart_heat/operator/services/operator_service.dart';
 import 'package:smart_heat/operator/views/menu/add_menu_view.dart';
 
 void main() {
@@ -113,7 +113,7 @@ void main() {
       await tester.tap(simpanButton);
       await tester.pumpAndSettle();
 
-      final service = DummyOperatorService();
+      final service = OperatorService();
       expect(service.menus.any((m) => m.name == uniqueMenuName), isTrue);
       final added = service.menus.firstWhere((m) => m.name == uniqueMenuName);
       expect(added.spiciness, equals('Pedas'));

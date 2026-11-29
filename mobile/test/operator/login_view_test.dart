@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:smart_heat/operator/services/dummy_operator_service.dart';
+import 'package:smart_heat/operator/services/operator_service.dart';
 import 'package:smart_heat/operator/views/auth/operator_login_view.dart';
 
 void main() {
@@ -58,7 +58,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(loginSuccessCalled, isTrue);
-      expect(DummyOperatorService().isLoggedIn, isTrue);
+      expect(OperatorService().isLoggedIn, isTrue);
     });
   });
 }

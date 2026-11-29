@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import '../../constants/app_colors.dart';
 import '../../../shared/constants/menu_image_helper.dart';
 import '../../models/menu_model.dart';
-import '../../services/dummy_operator_service.dart';
+import '../../services/operator_service.dart';
 import '../../widgets/operator_bottom_nav.dart';
 import '../category/add_category_view.dart';
 import 'add_menu_view.dart';
@@ -27,7 +27,7 @@ class MenuListView extends StatefulWidget {
 }
 
 class _MenuListViewState extends State<MenuListView> with SingleTickerProviderStateMixin {
-  final DummyOperatorService _service = DummyOperatorService();
+  final OperatorService _service = OperatorService();
   int _selectedCategoryId = 0; // 0 = Semua
 
   bool _isSpeedDialOpen = false;
@@ -49,6 +49,7 @@ class _MenuListViewState extends State<MenuListView> with SingleTickerProviderSt
       reverseCurve: Curves.easeInCubic,
     );
     _service.addListener(_onServiceUpdate);
+    _service.loadFromApi(); // segarkan data dari database
     MenuImageHelper.ensureInitialized().then((_) {
       if (mounted) setState(() {});
     });
@@ -102,12 +103,13 @@ class _MenuListViewState extends State<MenuListView> with SingleTickerProviderSt
               backgroundColor: AppColors.deleteRed,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
             ),
-            onPressed: () {
-              _service.deleteMenu(menu.menuId);
+            onPressed: () async {
               Navigator.pop(ctx);
+              final error = await _service.deleteMenuRemote(menu.menuId);
+              if (!mounted) return;
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
-                  content: Text('Menu "${menu.name}" berhasil dihapus'),
+                  content: Text(error ?? 'Menu "${menu.name}" berhasil dihapus'),
                   backgroundColor: AppColors.deleteRed,
                 ),
               );

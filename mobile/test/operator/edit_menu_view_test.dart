@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:smart_heat/operator/services/dummy_operator_service.dart';
+import 'package:smart_heat/operator/services/operator_service.dart';
 import 'package:smart_heat/operator/views/menu/edit_menu_view.dart';
 
 void main() {
@@ -93,7 +93,7 @@ void main() {
       await tester.tap(simpanButton);
       await tester.pumpAndSettle();
 
-      final service = DummyOperatorService();
+      final service = OperatorService();
       final updatedMenu = service.getMenuById(1);
       expect(updatedMenu, isNotNull);
       expect(updatedMenu!.name, equals(updatedName));

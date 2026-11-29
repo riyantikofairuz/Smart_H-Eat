@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../constants/app_colors.dart';
 import '../../models/category_model.dart';
-import '../../services/dummy_operator_service.dart';
+import '../../services/operator_service.dart';
 import '../../widgets/operator_bottom_nav.dart';
 import '../../widgets/operator_header.dart';
 
@@ -21,7 +21,7 @@ class AddCategoryView extends StatefulWidget {
 
 class _AddCategoryViewState extends State<AddCategoryView> {
   final TextEditingController _categoryInputController = TextEditingController();
-  final DummyOperatorService _service = DummyOperatorService();
+  final OperatorService _service = OperatorService();
 
   late List<CategoryModel> _localCategories;
 
@@ -224,11 +224,18 @@ class _AddCategoryViewState extends State<AddCategoryView> {
     );
   }
 
-  void _saveChanges() {
+  Future<void> _saveChanges() async {
     for (int i = 0; i < _localCategories.length; i++) {
       _localCategories[i].order = i;
     }
-    _service.saveCategories(_localCategories);
+    final error = await _service.saveCategoriesRemote(_localCategories);
+    if (!mounted) return;
+    if (error != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error), backgroundColor: AppColors.deleteRed),
+      );
+      return;
+    }
 
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(

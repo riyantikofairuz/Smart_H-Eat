@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../constants/app_colors.dart';
 import '../../models/sales_report_model.dart';
-import '../../services/dummy_operator_service.dart';
+import '../../services/operator_service.dart';
 import '../../widgets/operator_bottom_nav.dart';
 import '../../widgets/operator_header.dart';
 
@@ -28,7 +28,7 @@ class SalesReportView extends StatefulWidget {
 }
 
 class _SalesReportViewState extends State<SalesReportView> {
-  final DummyOperatorService _service = DummyOperatorService();
+  final OperatorService _service = OperatorService();
   late SalesPeriod _selectedPeriod;
 
   @override

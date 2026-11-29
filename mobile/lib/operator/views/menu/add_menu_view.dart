@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../constants/app_colors.dart';
 import '../../models/menu_model.dart';
-import '../../services/dummy_operator_service.dart';
+import '../../services/operator_service.dart';
 import '../../widgets/operator_bottom_nav.dart';
 import '../../widgets/operator_header.dart';
 
@@ -20,13 +20,14 @@ class AddMenuView extends StatefulWidget {
 }
 
 class _AddMenuViewState extends State<AddMenuView> {
-  final DummyOperatorService _service = DummyOperatorService();
+  final OperatorService _service = OperatorService();
   final TextEditingController _nameController = TextEditingController();
 
   late int _selectedCategoryId;
   String _selectedSpiciness = 'Tidak Pedas';
   int _stockCount = 10;
   String? _selectedImageNotice;
+  bool _saving = false;
 
   final List<String> _spicinessOptions = ['Tidak Pedas', 'Sedang', 'Pedas'];
 
@@ -97,7 +98,8 @@ class _AddMenuViewState extends State<AddMenuView> {
   );
   }
 
-  void _handleSimpanMenu() {
+  Future<void> _handleSimpanMenu() async {
+    if (_saving) return;
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     final name = _nameController.text.trim();
     if (name.isEmpty) {
@@ -120,7 +122,9 @@ class _AddMenuViewState extends State<AddMenuView> {
       return;
     }
 
-    String assignedImage = _selectedImageNotice ?? '';
+    // Upload foto belum diimplementasikan; _selectedImageNotice hanya teks
+    // notifikasi, jadi jangan disimpan ke database sebagai image_url.
+    String assignedImage = '';
     if (assignedImage.isEmpty) {
       switch (_selectedCategoryId) {
         case 2:
@@ -152,7 +156,16 @@ class _AddMenuViewState extends State<AddMenuView> {
       isActive: true,
     );
 
-    _service.addMenu(newMenu);
+    setState(() => _saving = true);
+    final error = await _service.addMenuRemote(newMenu);
+    if (!mounted) return;
+    setState(() => _saving = false);
+    if (error != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error), backgroundColor: AppColors.deleteRed),
+      );
+      return;
+    }
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
