@@ -6,6 +6,7 @@ import '../models/order_model.dart';
 import '../models/restock_log_model.dart';
 import '../models/sales_report_model.dart';
 import '../models/variation_model.dart';
+import 'operator_api_service.dart';
 
 class DummyOperatorService extends ChangeNotifier {
   static final DummyOperatorService _instance = DummyOperatorService._internal();
@@ -52,6 +53,14 @@ class DummyOperatorService extends ChangeNotifier {
     return false;
   }
 
+  String? authToken;
+  void loginFromApi(OperatorModel operator) {
+      _currentOperator = operator;
+      authToken = operator.token;
+      _isLoggedIn = true;
+      notifyListeners();
+      loadFromApi(); // ambil kategori & menu asli dari database
+    }
   void logout() {
     _isLoggedIn = false;
     notifyListeners();
@@ -67,6 +76,72 @@ class DummyOperatorService extends ChangeNotifier {
   ];
 
   List<CategoryModel> get categories => List.unmodifiable(_categories);
+
+  // ===== Sinkronisasi dengan backend Laravel =====
+  late final OperatorApiService _api = OperatorApiService(() => authToken);
+  Set<int> _serverCategoryIds = {};
+  String? lastLoadError;
+
+  /// Ganti data dummy dengan kategori & menu dari database.
+  Future<String?> loadFromApi() async {
+    final cats = await _api.fetchCategories();
+    if (!cats.ok) {
+      lastLoadError = cats.error;
+      notifyListeners();
+      return cats.error;
+    }
+    final menus = await _api.fetchMenus();
+    if (!menus.ok) {
+      lastLoadError = menus.error;
+      notifyListeners();
+      return menus.error;
+    }
+    lastLoadError = null;
+    _categories
+      ..clear()
+      ..addAll(cats.data!);
+    _serverCategoryIds = cats.data!.map((c) => c.categoryId).toSet();
+    _menus
+      ..clear()
+      ..addAll(menus.data!);
+    notifyListeners();
+    return null;
+  }
+
+  /// Mengembalikan pesan error, atau null jika berhasil.
+  Future<String?> addMenuRemote(MenuModel menu) async {
+    final r = await _api.createMenu(menu);
+    if (!r.ok) return r.error;
+    _menus.add(r.data!);
+    notifyListeners();
+    return null;
+  }
+
+  Future<String?> updateMenuRemote(MenuModel menu) async {
+    final r = await _api.updateMenu(menu);
+    if (!r.ok) return r.error;
+    final index = _menus.indexWhere((m) => m.menuId == menu.menuId);
+    if (index != -1) {
+      _menus[index] =
+          r.data!.copyWith(variationGroups: _menus[index].variationGroups);
+    }
+    notifyListeners();
+    return null;
+  }
+
+  Future<String?> deleteMenuRemote(int id) async {
+    final r = await _api.deleteMenu(id);
+    if (!r.ok) return r.error;
+    _menus.removeWhere((m) => m.menuId == id);
+    notifyListeners();
+    return null;
+  }
+
+  Future<String?> saveCategoriesRemote(List<CategoryModel> list) async {
+    final r = await _api.syncCategories(list, _serverCategoryIds);
+    if (!r.ok) return r.error;
+    return loadFromApi(); // muat ulang agar id kategori baru ikut
+  }
 
   void addCategory(String name) {
     if (name.trim().isEmpty) return;

@@ -9,8 +9,15 @@ class Category extends Model
 {
     use HasFactory;
 
-    protected $fillable = [
+     protected $fillable = [
         'name',
+        'sort_order',
+        'is_active',
+    ];
+
+     protected $casts = [
+        'sort_order' => 'integer',
+        'is_active' => 'boolean',
     ];
 
     public function menus()
