@@ -13,16 +13,21 @@ class Menu extends Model
         'category_id',
         'name',
         'description',
+        'characteristic',
         'price',
+        'spiciness',
         'image_url',
         'stock',
+        'max_slot',
         'min_stock_threshold',
         'is_active',
     ];
 
+
     protected $casts = [
         'price' => 'integer',
         'stock' => 'integer',
+        'max_slot' => 'integer',
         'min_stock_threshold' => 'integer',
         'is_active' => 'boolean',
     ];
