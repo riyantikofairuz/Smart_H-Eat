@@ -1,12 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:smart_heat/operator/services/dummy_operator_service.dart';
+import 'package:smart_heat/operator/services/operator_service.dart';
 
 void main() {
   group('Smart H-EAT Mie Tarempa & Stock 10 Rules', () {
-    late DummyOperatorService service;
+    late OperatorService service;
 
     setUp(() {
-      service = DummyOperatorService();
+      service = OperatorService();
     });
 
     test('Has exactly 5 Mie Tarempa categories', () {

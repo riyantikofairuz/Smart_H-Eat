@@ -1,7 +1,8 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../constants/app_colors.dart';
-import '../../services/dummy_operator_service.dart';
+import '../../services/operator_service.dart';
+import '../../services/auth_service.dart';
 
 class OperatorLoginView extends StatefulWidget {
   final VoidCallback onLoginSuccess;
@@ -16,9 +17,10 @@ class OperatorLoginView extends StatefulWidget {
 }
 
 class _OperatorLoginViewState extends State<OperatorLoginView> {
-  final DummyOperatorService _service = DummyOperatorService();
+  final OperatorService _service = OperatorService();
+  final ApiAuthService _api = ApiAuthService();
   final TextEditingController _usernameController = TextEditingController(text: 'kemas');
-  final TextEditingController _passwordController = TextEditingController(text: 'password');
+  final TextEditingController _passwordController = TextEditingController(text: 'password123');
 
   bool _obscurePassword = true;
   bool _isLoading = false;
@@ -50,10 +52,8 @@ class _OperatorLoginViewState extends State<OperatorLoginView> {
       _isLoading = true;
     });
 
-    // Simulate brief network delay
-    await Future.delayed(const Duration(milliseconds: 350));
-
-    final success = await _service.login(username, password);
+    // Kirim username & password ke Laravel: POST /api/operator/login
+    final result = await _api.login(username: username, password: password);
 
     if (!mounted) return;
 
@@ -61,12 +61,12 @@ class _OperatorLoginViewState extends State<OperatorLoginView> {
       _isLoading = false;
     });
 
-    if (success) {
+    if (result.isSuccess) {
+      _service.loginFromApi(result.operator!); // simpan data operator + token
       widget.onLoginSuccess();
     } else {
-      // SKPPL Skenario Alternatif UC-F014: "Kredensial tidak valid"
       setState(() {
-        _errorMessage = 'Kredensial tidak valid. Silakan periksa username & password.';
+        _errorMessage = result.message ?? 'Login gagal.';
       });
     }
   }
@@ -82,13 +82,13 @@ class _OperatorLoginViewState extends State<OperatorLoginView> {
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
               child: ConstrainedBox(
                 constraints: BoxConstraints(
-                  minHeight: constraints.maxHeight.isFinite ? math.max(0.0, constraints.maxHeight - 32) : 0.0, // Ensure full height for vertical centering
+                  minHeight: constraints.maxHeight.isFinite ? math.max(0.0, constraints.maxHeight - 32) : 0.0,
                 ),
                 child: IntrinsicHeight(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      // Top-left Branding Logo matching SalesReportView & OperatorHeader
+                      // Top-left Branding Logo
                       Row(
                         children: [
                           ClipRRect(
@@ -150,7 +150,7 @@ class _OperatorLoginViewState extends State<OperatorLoginView> {
                       // Spacer to center the main login card vertically
                       const Spacer(),
 
-                      // Main Login Card matching SKPPL Gambar 6.6
+                      // Main Login Card
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
                         decoration: BoxDecoration(
@@ -173,7 +173,7 @@ class _OperatorLoginViewState extends State<OperatorLoginView> {
                         ),
                         child: Column(
                           children: [
-                            // Vending Machine / Chef Logo Emblem
+                            // Emblem
                             Container(
                               width: 68,
                               height: 68,
@@ -323,7 +323,7 @@ class _OperatorLoginViewState extends State<OperatorLoginView> {
                               ),
                             ),
 
-                            // Error Message Banner (SKPPL UC-F014 Alternative Scenario)
+                            // Error Message Banner
                             if (_errorMessage != null) ...[
                               const SizedBox(height: 14),
                               Container(

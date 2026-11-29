@@ -8,10 +8,10 @@ import '../models/sales_report_model.dart';
 import '../models/variation_model.dart';
 import 'operator_api_service.dart';
 
-class DummyOperatorService extends ChangeNotifier {
-  static final DummyOperatorService _instance = DummyOperatorService._internal();
-  factory DummyOperatorService() => _instance;
-  DummyOperatorService._internal() {
+class OperatorService extends ChangeNotifier {
+  static final OperatorService _instance = OperatorService._internal();
+  factory OperatorService() => _instance;
+  OperatorService._internal() {
     _initializeSeedData();
   }
 

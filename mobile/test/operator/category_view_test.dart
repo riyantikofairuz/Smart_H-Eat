@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:smart_heat/operator/services/dummy_operator_service.dart';
+import 'package:smart_heat/operator/services/operator_service.dart';
 import 'package:smart_heat/operator/views/category/add_category_view.dart';
 
 void main() {
   setUp(() {
     // Reset DummyOperatorService to standard categories
-    final service = DummyOperatorService();
+    final service = OperatorService();
     service.saveCategories([
       service.categories[0].copyWith(categoryId: 1, name: 'Mie Tarempa Kering', order: 0),
       service.categories[1].copyWith(categoryId: 2, name: 'Mie Tarempa Basah', order: 1),
@@ -105,7 +105,7 @@ void main() {
       await tester.tap(simpanButton);
       await tester.pumpAndSettle();
 
-      final service = DummyOperatorService();
+      final service = OperatorService();
       expect(service.categories.any((c) => c.name == 'Pencuci Mulut'), isTrue);
     });
   });

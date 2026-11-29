@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../constants/app_colors.dart';
 import '../../models/sales_report_model.dart';
-import '../../services/dummy_operator_service.dart';
+import '../../services/operator_service.dart';
 import '../../widgets/operator_bottom_nav.dart';
 
 /// Operator Dashboard View matching the updated reference design (Image 2).
@@ -20,7 +20,7 @@ class OperatorDashboardView extends StatefulWidget {
 }
 
 class _OperatorDashboardViewState extends State<OperatorDashboardView> {
-  final DummyOperatorService _service = DummyOperatorService();
+  final OperatorService _service = OperatorService();
 
   @override
   void initState() {
