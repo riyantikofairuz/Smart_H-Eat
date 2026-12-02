@@ -13,6 +13,7 @@ class Payment extends Model
         'order_id',
         'gateway_order_id',
         'qr_url',
+        'qr_string',
         'gross_amount',
         'status',
         'paid_at',

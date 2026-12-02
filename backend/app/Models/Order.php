@@ -35,6 +35,11 @@ class Order extends Model
         return $this->hasOne(Payment::class);
     }
 
+    public function paymentLogs()
+    {
+        return $this->hasMany(PaymentLog::class);
+    }
+
     public function deviceCommands()
     {
         return $this->hasMany(DeviceCommand::class);

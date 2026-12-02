@@ -1,4 +1,3 @@
-
 <?php
 
 use Illuminate\Database\Migrations\Migration;
@@ -11,19 +10,17 @@ return new class extends Migration
     {
         Schema::create('audit_logs', function (Blueprint $table) {
             $table->id();
-
-            $table->foreignId('user_id')
+            $table->foreignId('operator_id')
                 ->nullable()
-                ->constrained('users')
+                ->constrained('operators')
                 ->nullOnDelete();
-
             $table->string('actor', 100);
             $table->string('action', 100);
             $table->string('object_type', 100);
             $table->string('object_id', 100)->nullable();
             $table->string('result', 30);
+            $table->json('metadata')->nullable();
             $table->timestamp('occurred_at')->useCurrent();
-
             $table->timestamps();
 
             $table->index(['object_type', 'object_id']);
