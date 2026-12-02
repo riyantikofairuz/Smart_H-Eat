@@ -2,197 +2,323 @@
 
 namespace Database\Seeders;
 
-use App\Models\User;
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
-use Illuminate\Database\Seeder;
 use App\Models\Category;
 use App\Models\Menu;
 use App\Models\MenuVariationGroup;
 use App\Models\MenuVariationOption;
 use App\Models\Operator;
+use App\Models\Promotion;
+use Illuminate\Database\Seeder;
 
 class DatabaseSeeder extends Seeder
 {
-
-    /**
-     * Seed the application's database.
-     */
     public function run(): void
     {
-        // --- Operator ---
-        Operator::firstOrCreate(
+        Operator::updateOrCreate(
             ['username' => 'kemas'],
-            ['name' => 'Pak Kemas', 'password' => 'password123']
+            [
+                'name' => 'Pak Kemas',
+                'password' => 'password123',
+            ]
         );
 
-        // --- Kategori ---
-        $categoryNames = [
-            'Mie Tarempa Kering',
-            'Mie Tarempa Basah',
-            'Mie Tarempa Lembab',
-            'Mie Tarempa Goreng',
-            'Mie Tarempa Rebus',
+        Operator::updateOrCreate(
+            ['username' => 'admin'],
+            [
+                'name' => 'Administrator',
+                'password' => 'admin123',
+            ]
+        );
+
+        $catalog = [
+            [
+                'category' => 'Mie Tarempa Kering',
+                'sort_order' => 0,
+                'menus' => [
+                    [
+                        'name' => 'Mie Tarempa Kering Original',
+                        'description' => 'Mie pipih khas Tarempa disajikan kering tanpa kuah, dengan taburan suwiran ikan tongkol gurih, tauge, dan bawang goreng renyah.',
+                        'characteristic' => 'Kering',
+                        'price' => 25000,
+                        'spiciness' => 'Sedang',
+                        'image_url' => 'assets/images/products/mie_tarempa_kering.jpg',
+                        'stock' => 10,
+                        'max_slot' => 10,
+                        'min_stock_threshold' => 2,
+                        'groups' => [
+                            [
+                                'name' => 'Tingkat Kepedasan',
+                                'is_required' => true,
+                                'options' => [
+                                    ['name' => 'Tidak Pedas', 'extra_price' => 0],
+                                    ['name' => 'Sedang', 'extra_price' => 0],
+                                    ['name' => 'Pedas Gurih', 'extra_price' => 0],
+                                    ['name' => 'Ekstra Pedas Nampol', 'extra_price' => 2000],
+                                ],
+                            ],
+                            [
+                                'name' => 'Tambahan / Topping',
+                                'is_required' => false,
+                                'options' => [
+                                    ['name' => 'Telur Dadar Rempah', 'extra_price' => 4000],
+                                    ['name' => 'Kerupuk Kulit Renyah', 'extra_price' => 3000],
+                                ],
+                            ],
+                        ],
+                    ],
+                    [
+                        'name' => 'Mie Tarempa Kering Spesial',
+                        'description' => 'Mie Tarempa kering lengkap dengan ekstra topping suwiran tongkol pedas dan telur.',
+                        'characteristic' => 'Kering',
+                        'price' => 30000,
+                        'spiciness' => 'Pedas',
+                        'image_url' => 'assets/images/products/mie_tarempa_kering_spesial.jpg',
+                        'stock' => 8,
+                        'max_slot' => 10,
+                        'min_stock_threshold' => 2,
+                        'groups' => [
+                            [
+                                'name' => 'Tingkat Kepedasan',
+                                'is_required' => true,
+                                'options' => [
+                                    ['name' => 'Sedang', 'extra_price' => 0],
+                                    ['name' => 'Ekstra Pedas Nampol', 'extra_price' => 2000],
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+            [
+                'category' => 'Mie Tarempa Basah',
+                'sort_order' => 1,
+                'menus' => [
+                    [
+                        'name' => 'Mie Tarempa Basah Original',
+                        'description' => 'Mie Tarempa dengan kuah merah kental gurih pedas khas Kepri berlimpah bumbu rempah dan suwiran ikan tongkol segar.',
+                        'characteristic' => 'Basah',
+                        'price' => 28000,
+                        'spiciness' => 'Pedas',
+                        'image_url' => 'assets/images/products/mie_tarempa_basah.jpg',
+                        'stock' => 10,
+                        'max_slot' => 10,
+                        'min_stock_threshold' => 2,
+                        'groups' => [
+                            [
+                                'name' => 'Tingkat Kepedasan',
+                                'is_required' => true,
+                                'options' => [
+                                    ['name' => 'Sedang', 'extra_price' => 0],
+                                    ['name' => 'Pedas Sambal Ijo', 'extra_price' => 1000],
+                                    ['name' => 'Super Pedas Rawit', 'extra_price' => 2000],
+                                ],
+                            ],
+                        ],
+                    ],
+                    [
+                        'name' => 'Mie Tarempa Basah Seafood',
+                        'description' => 'Mie Tarempa kuah kental dipadukan udang dan cumi segar.',
+                        'characteristic' => 'Basah',
+                        'price' => 32000,
+                        'spiciness' => 'Sedang',
+                        'image_url' => 'assets/images/products/mie_tarempa_basah_seafood.jpg',
+                        'stock' => 7,
+                        'max_slot' => 10,
+                        'min_stock_threshold' => 2,
+                        'groups' => [
+                            [
+                                'name' => 'Tingkat Kepedasan',
+                                'is_required' => true,
+                                'options' => [
+                                    ['name' => 'Sedang', 'extra_price' => 0],
+                                    ['name' => 'Super Pedas Rawit', 'extra_price' => 2000],
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+            [
+                'category' => 'Mie Tarempa Lembab',
+                'sort_order' => 2,
+                'menus' => [
+                    [
+                        'name' => 'Mie Tarempa Lembab Original',
+                        'description' => 'Mie Tarempa bertekstur lembab dengan sedikit kuah kental gurih, orak-arik telur, dan suwiran ikan tongkol.',
+                        'characteristic' => 'Lembab',
+                        'price' => 27000,
+                        'spiciness' => 'Sedang',
+                        'image_url' => 'assets/images/products/mie_tarempa_lembab.jpg',
+                        'stock' => 10,
+                        'max_slot' => 10,
+                        'min_stock_threshold' => 2,
+                        'groups' => [
+                            [
+                                'name' => 'Tingkat Kepedasan',
+                                'is_required' => true,
+                                'options' => [
+                                    ['name' => 'Tidak Pedas', 'extra_price' => 0],
+                                    ['name' => 'Sedang', 'extra_price' => 0],
+                                    ['name' => 'Pedas Menggelegar', 'extra_price' => 2000],
+                                ],
+                            ],
+                            [
+                                'name' => 'Tambahan / Topping',
+                                'is_required' => false,
+                                'options' => [
+                                    ['name' => 'Telur Mata Sapi', 'extra_price' => 4000],
+                                    ['name' => 'Bakso Ikan', 'extra_price' => 5000],
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+            [
+                'category' => 'Mie Tarempa Goreng',
+                'sort_order' => 3,
+                'menus' => [
+                    [
+                        'name' => 'Mie Tarempa Goreng',
+                        'description' => 'Mie Tarempa digoreng dengan bumbu spesial kecap gurih wangi wok-hei, disajikan dengan suwiran tongkol, acar mentimun, dan kerupuk.',
+                        'characteristic' => 'Kering',
+                        'price' => 26000,
+                        'spiciness' => 'Tidak Pedas',
+                        'image_url' => 'assets/menu/mie_tarempa_goreng.jpg',
+                        'stock' => 10,
+                        'max_slot' => 10,
+                        'min_stock_threshold' => 2,
+                        'groups' => [
+                            [
+                                'name' => 'Pilihan Sambal & Jeruk',
+                                'is_required' => false,
+                                'options' => [
+                                    ['name' => 'Ekstra Sambal Rawit Hijau', 'extra_price' => 1500],
+                                    ['name' => 'Jeruk Nipis Segar', 'extra_price' => 1000],
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+            [
+                'category' => 'Mie Tarempa Rebus',
+                'sort_order' => 4,
+                'menus' => [
+                    [
+                        'name' => 'Mie Tarempa Rebus',
+                        'description' => 'Mie Tarempa dalam kuah kaldu ikan bening segar nan gurih, disajikan hangat dengan sawi hijau, telur, dan irisan cabai rawit.',
+                        'characteristic' => 'Rebus',
+                        'price' => 28000,
+                        'spiciness' => 'Sedang',
+                        'image_url' => 'assets/menu/mie_tarempa_rebus.jpg',
+                        'stock' => 10,
+                        'max_slot' => 10,
+                        'min_stock_threshold' => 2,
+                        'groups' => [
+                            [
+                                'name' => 'Tingkat Kepedasan',
+                                'is_required' => true,
+                                'options' => [
+                                    ['name' => 'Tidak Pedas', 'extra_price' => 0],
+                                    ['name' => 'Sedang', 'extra_price' => 0],
+                                    ['name' => 'Pedas Cabai Rawit', 'extra_price' => 1500],
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+            ],
         ];
 
-        $categoryIds = [];
-        foreach ($categoryNames as $i => $name) {
-            $category = Category::firstOrCreate(
-                ['name' => $name],
-                ['sort_order' => $i, 'is_active' => true]
-            );
-            $categoryIds[$i + 1] = $category->id; // nomor urut 1..5 -> id sebenarnya
-        }
-
-        // --- Menu + variasi ---
-        $menus = [
-            [
-                'category' => 1,
-                'name' => 'Mie Tarempa Kering',
-                'description' => 'Mie pipih khas Tarempa disajikan kering tanpa kuah, dengan taburan suwiran ikan tongkol gurih, tauge, dan bawang goreng renyah.',
-                'price' => 25000,
-                'spiciness' => 'Sedang',
-                'image_url' => 'assets/menu/mie_tarempa_kering.jpg',
-                'stock' => 10,
-                'min_stock_threshold' => 2,
-                'groups' => [
-                    [
-                        'name' => 'Tingkat Kepedasan',
-                        'required' => true,
-                        'options' => [
-                            ['Tidak Pedas', 0],
-                            ['Sedang', 0],
-                            ['Pedas Gurih', 0],
-                            ['Ekstra Pedas Nampol', 2000],
-                        ],
-                    ],
-                    [
-                        'name' => 'Tambahan / Topping',
-                        'required' => false,
-                        'options' => [
-                            ['Telur Dadar Rempah', 4000],
-                            ['Kerupuk Kulit Renyah', 3000],
-                        ],
-                    ],
-                ],
-            ],
-            [
-                'category' => 2,
-                'name' => 'Mie Tarempa Basah',
-                'description' => 'Mie Tarempa dengan kuah merah kental gurih pedas khas Kepri berlimpah bumbu rempah dan suwiran ikan tongkol segar.',
-                'price' => 28000,
-                'spiciness' => 'Pedas',
-                'image_url' => 'assets/menu/mie_tarempa_basah.jpg',
-                'stock' => 10,
-                'min_stock_threshold' => 2,
-                'groups' => [
-                    [
-                        'name' => 'Tingkat Kepedasan',
-                        'required' => true,
-                        'options' => [
-                            ['Sedang', 0],
-                            ['Pedas Sambal Ijo', 1000],
-                            ['Super Pedas Rawit', 2000],
-                        ],
-                    ],
-                ],
-            ],
-            [
-                'category' => 3,
-                'name' => 'Mie Tarempa Lembab',
-                'description' => 'Mie Tarempa bertekstur lembab/nyemek dengan sedikit kuah kental gurih, orak-arik telur, dan suwiran ikan tongkol lezat.',
-                'price' => 27000,
-                'spiciness' => 'Sedang',
-                'image_url' => 'assets/menu/mie_tarempa_lembab.jpg',
-                'stock' => 10,
-                'min_stock_threshold' => 2,
-                'groups' => [
-                    [
-                        'name' => 'Tingkat Kepedasan',
-                        'required' => true,
-                        'options' => [
-                            ['Tidak Pedas', 0],
-                            ['Sedang', 0],
-                            ['Pedas Menggelegar', 2000],
-                        ],
-                    ],
-                ],
-            ],
-            [
-                'category' => 4,
-                'name' => 'Mie Tarempa Goreng',
-                'description' => 'Mie Tarempa digoreng dengan bumbu spesial kecap gurih wangi wok-hei, disajikan dengan suwiran tongkol, acar mentimun, dan kerupuk.',
-                'price' => 26000,
-                'spiciness' => 'Tidak Pedas',
-                'image_url' => 'assets/menu/mie_tarempa_goreng.jpg',
-                'stock' => 10,
-                'min_stock_threshold' => 2,
-                'groups' => [
-                    [
-                        'name' => 'Pilihan Sambal & Jeruk',
-                        'required' => false,
-                        'options' => [
-                            ['Ekstra Sambal Rawit Hijau', 1500],
-                            ['Jeruk Nipis Segar', 1000],
-                        ],
-                    ],
-                ],
-            ],
-            [
-                'category' => 5,
-                'name' => 'Mie Tarempa Rebus',
-                'description' => 'Mie Tarempa dalam kuah kaldu ikan bening segar nan gurih, disajikan hangat dengan sawi hijau, telur, dan irisan cabai rawit.',
-                'price' => 28000,
-                'spiciness' => 'Sedang',
-                'image_url' => 'assets/menu/mie_tarempa_rebus.jpg',
-                'stock' => 10,
-                'min_stock_threshold' => 2,
-                'groups' => [
-                    [
-                        'name' => 'Tingkat Kepedasan',
-                        'required' => true,
-                        'options' => [
-                            ['Tidak Pedas', 0],
-                            ['Sedang', 0],
-                            ['Pedas Cabai Rawit', 1500],
-                        ],
-                    ],
-                ],
-            ],
-        ];
-
-        foreach ($menus as $row) {
-            $menu = Menu::firstOrCreate(
-                ['name' => $row['name'], 'is_active' => true],
+        foreach ($catalog as $categoryData) {
+            $category = Category::updateOrCreate(
+                ['name' => $categoryData['category']],
                 [
-                    'category_id'         => $categoryIds[$row['category']],
-                    'description'         => $row['description'],
-                    'price'               => $row['price'],
-                    'spiciness'           => $row['spiciness'],
-                    'image_url'           => $row['image_url'],
-                    'stock'               => $row['stock'],
-                    'max_slot'            => 10,
-                    'min_stock_threshold' => $row['min_stock_threshold'],
+                    'sort_order' => $categoryData['sort_order'],
+                    'is_active' => true,
                 ]
             );
 
-            // Variasi hanya dibuat saat menu baru dibuat
-            if ($menu->wasRecentlyCreated) {
-                foreach ($row['groups'] as $g) {
-                    $group = MenuVariationGroup::create([
-                        'menu_id'     => $menu->id,
-                        'name'        => $g['name'],
-                        'is_required' => $g['required'],
-                    ]);
+            foreach ($categoryData['menus'] as $menuData) {
+                $menu = Menu::updateOrCreate(
+                    ['name' => $menuData['name']],
+                    [
+                        'category_id' => $category->id,
+                        'description' => $menuData['description'],
+                        'characteristic' => $menuData['characteristic'],
+                        'price' => $menuData['price'],
+                        'spiciness' => $menuData['spiciness'],
+                        'image_url' => $menuData['image_url'],
+                        'stock' => $menuData['stock'],
+                        'max_slot' => $menuData['max_slot'],
+                        'min_stock_threshold' => $menuData['min_stock_threshold'],
+                        'is_active' => true,
+                    ]
+                );
 
-                    foreach ($g['options'] as [$optName, $extraPrice]) {
-                        MenuVariationOption::create([
-                            'group_id'    => $group->id,
-                            'name'        => $optName,
-                            'extra_price' => $extraPrice,
-                        ]);
+                foreach ($menuData['groups'] as $groupData) {
+                    $group = MenuVariationGroup::updateOrCreate(
+                        [
+                            'menu_id' => $menu->id,
+                            'name' => $groupData['name'],
+                        ],
+                        [
+                            'is_required' => $groupData['is_required'],
+                        ]
+                    );
+
+                    foreach ($groupData['options'] as $optionData) {
+                        MenuVariationOption::updateOrCreate(
+                            [
+                                'group_id' => $group->id,
+                                'name' => $optionData['name'],
+                            ],
+                            [
+                                'extra_price' => $optionData['extra_price'],
+                            ]
+                        );
                     }
                 }
             }
+        }
+
+        $promotions = [
+            [
+                'title' => 'Screensaver Utama Smart H-EAT',
+                'media_type' => 'video',
+                'video_url' => 'assets/gemini_generated_video_c5b99b1c.mp4',
+                'display_order' => 0,
+                'is_active' => true,
+            ],
+            [
+                'title' => 'Promo Spesial Mie Tarempa Hangat',
+                'media_type' => 'image',
+                'video_url' => 'assets/images/banners/banner_1.jpg',
+                'display_order' => 1,
+                'is_active' => true,
+            ],
+            [
+                'title' => 'Praktis Pesan Langsung Bayar QRIS',
+                'media_type' => 'image',
+                'video_url' => 'assets/images/banners/banner_2.jpg',
+                'display_order' => 2,
+                'is_active' => true,
+            ],
+            [
+                'title' => 'Sajian Panas Siap dalam Hitungan Menit',
+                'media_type' => 'image',
+                'video_url' => 'assets/images/banners/banner_3.jpg',
+                'display_order' => 3,
+                'is_active' => true,
+            ],
+        ];
+
+        foreach ($promotions as $promo) {
+            Promotion::updateOrCreate(
+                ['title' => $promo['title']],
+                $promo
+            );
         }
     }
 }
