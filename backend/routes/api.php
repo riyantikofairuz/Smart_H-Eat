@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\MidtransWebhookController;
 use App\Http\Controllers\Api\Operator\OperatorAuthController;
 use App\Http\Controllers\Api\Operator\OperatorCatalogController;
 use App\Http\Controllers\Api\Operator\OperatorReportController;
+use App\Http\Controllers\Api\OrderPaymentController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -28,6 +29,10 @@ Route::middleware('auth:sanctum')->group(function () {
 Route::prefix('v1')->group(function () {
     Route::get('/promotions', [CatalogController::class, 'promotions']);
     Route::get('/catalog', [CatalogController::class, 'catalog']);
+
+    Route::post('/orders/checkout', [OrderPaymentController::class, 'checkout']);
+    Route::get('/orders/{orderCode}/status', [OrderPaymentController::class, 'status']);
+    Route::post('/orders/{orderCode}/cancel', [OrderPaymentController::class, 'cancel']);
 
     Route::post('/webhooks/midtrans', [MidtransWebhookController::class, 'handle']);
 
