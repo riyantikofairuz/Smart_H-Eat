@@ -24,6 +24,15 @@ class MenuVariationOption {
       extraPrice: extraPrice ?? this.extraPrice,
     );
   }
+
+  factory MenuVariationOption.fromJson(Map<String, dynamic> json) {
+    return MenuVariationOption(
+      optionId: ((json['option_id'] ?? json['id']) as num?)?.toInt() ?? 0,
+      groupId: (json['group_id'] as num?)?.toInt() ?? 0,
+      name: (json['name'] as String?) ?? '',
+      extraPrice: (json['extra_price'] as num?)?.toDouble() ?? 0.0,
+    );
+  }
 }
 
 class MenuVariationGroup {
@@ -54,6 +63,20 @@ class MenuVariationGroup {
       name: name ?? this.name,
       isRequired: isRequired ?? this.isRequired,
       options: options ?? this.options.map((o) => o.copyWith()).toList(),
+    );
+  }
+
+  factory MenuVariationGroup.fromJson(Map<String, dynamic> json) {
+    final rawOpts = (json['options'] as List<dynamic>?) ?? const [];
+    return MenuVariationGroup(
+      groupId: ((json['group_id'] ?? json['id']) as num?)?.toInt() ?? 0,
+      menuId: (json['menu_id'] as num?)?.toInt() ?? 0,
+      name: (json['name'] as String?) ?? '',
+      isRequired: (json['is_required'] as bool?) ?? false,
+      options: rawOpts
+          .whereType<Map<String, dynamic>>()
+          .map(MenuVariationOption.fromJson)
+          .toList(),
     );
   }
 }
