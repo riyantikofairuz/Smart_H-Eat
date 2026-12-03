@@ -1,69 +1,37 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
+import '../models/kiosk_order_session.dart';
 import '../providers/cart_provider.dart';
+import '../services/kiosk_api_service.dart';
 import 'screensaver_screen.dart';
 
-/// Skenario simulasi pembayaran lokal untuk kebutuhan prototipe dan pengujian frontend.
 enum PaymentSimulationScenario {
-  /// Perilaku default: layar bertahan pada tampilan QR tanpa batas waktu otomatis
-  /// hingga pengguna menekan tombol "Batalkan Pesanan" (memicu layar gagal)
-  /// atau mengetuk QR Code (memicu simulasi pembayaran berhasil).
   stayOnQr,
-
-  /// Menjalankan simulasi pembayaran berhasil, menampilkan layar sukses selama 3 detik,
-  /// mengosongkan keranjang, lalu otomatis mengarahkan pengguna ke Screensaver (SCR-01).
   simulateSuccess,
-
-  /// Menjalankan simulasi timeout QR pembayaran gagal, menampilkan layar gagal selama 3 detik,
-  /// mengosongkan keranjang, lalu otomatis mengarahkan pengguna ke Screensaver (SCR-01).
   simulateFailure,
 }
 
-/// Status visual pembayaran pada SCR-05.
 enum PaymentState {
-  /// SCR-05A — Kondisi menunggu pembayaran dengan QR Code aktif.
   pending,
-
-  /// SCR-05C — Kondisi pembayaran gagal karena batas waktu (timeout) atau pembatalan.
   failed,
-
-  /// SCR-05B — Kondisi pembayaran berhasil dikonfirmasi.
   success,
 }
 
-/// SCR-05 — Halaman Pembayaran (Payment Page)
-///
-/// Target perangkat: Android Tablet (~10 inci portrait, resolusi referensi 720 × 1280).
-/// Mengimplementasikan seluruh alur pembayaran SCR-05:
-/// - SCR-05A: QR Payment (kode QR dummy, banner total locked tanpa 'Rp', instruksi pindai, tombol Batalkan Pesanan, tap QR untuk simulasi pembayaran berhasil)
-/// - SCR-05B: Payment Success (indikator centang hijau, judul "Pembayaran Berhasil", bertahan 3 detik, kosongkan keranjang, navigasi ke Screensaver)
-/// - SCR-05C: Payment Failed (indikator silang merah, judul "Pembayaran Gagal", bertahan 3 detik, kosongkan keranjang, navigasi ke Screensaver)
-/// - Pembatalan: Tekan "Batalkan Pesanan", batalkan timer simulasi, tampilkan layar Pembayaran Gagal selama 3 detik, kosongkan keranjang, lalu navigasi ke Screensaver (SCR-01)
 class PaymentPage extends StatefulWidget {
-  /// Skenario simulasi untuk kebutuhan pengujian internal.
-  /// Jika null, membaca dari [globalScenario], lalu environment variable `PAYMENT_SCENARIO`,
-  /// atau default ke [PaymentSimulationScenario.stayOnQr].
   final PaymentSimulationScenario? scenario;
-
-  /// Jeda waktu sebelum simulasi [PaymentSimulationScenario.simulateSuccess] dipicu.
-  /// Default: 3 detik.
   final Duration simulationDelay;
-
-  /// Durasi timeout QR sebelum [PaymentSimulationScenario.simulateFailure] dipicu.
-  /// Default: 5 detik.
   final Duration qrTimeout;
-
-  /// Durasi penahanan tampilan layar hasil (gagal / berhasil) sebelum navigasi otomatis ke Screensaver.
-  /// Sesuai spesifikasi: tepat 3 detik.
   final Duration resultDisplayDuration;
-
-  /// Override nominal tagihan awal (opsional, jika tidak ingin membaca dari CartProvider).
   final int? initialTotal;
+  final KioskOrderSession? orderSession;
+  final Duration pollInterval;
 
-  /// Konfigurasi global skenario simulasi yang dapat diatur saat runtime untuk pengujian.
   static PaymentSimulationScenario? globalScenario;
 
   const PaymentPage({
@@ -73,9 +41,10 @@ class PaymentPage extends StatefulWidget {
     this.qrTimeout = const Duration(seconds: 5),
     this.resultDisplayDuration = const Duration(seconds: 3),
     this.initialTotal,
+    this.orderSession,
+    this.pollInterval = const Duration(seconds: 3),
   });
 
-  /// Membaca konfigurasi default skenario dari environment (--dart-define=PAYMENT_SCENARIO=...).
   static PaymentSimulationScenario get defaultScenarioFromEnvironment {
     const env = String.fromEnvironment(
       'PAYMENT_SCENARIO',
@@ -94,8 +63,6 @@ class PaymentPage extends StatefulWidget {
     }
   }
 
-  /// Memformat angka nominal menjadi string dengan tanda titik (.) pemisah ribuan tanpa awalan 'Rp'.
-  /// Contoh: 28000 -> "28.000", 50000 -> "50.000", 112000 -> "112.000".
   static String formatNominal(int amount) {
     final s = amount.toString();
     final buf = StringBuffer();
@@ -114,11 +81,9 @@ class PaymentPage extends StatefulWidget {
   State<PaymentPage> createState() => _PaymentPageState();
 }
 
-/// Alias untuk keselarasan penamaan dengan Screen lain di project.
 typedef PaymentScreen = PaymentPage;
 
 class _PaymentPageState extends State<PaymentPage> {
-  // Palet warna kurasi sesuai spesifikasi dan identitas brand
   static const Color _brandPrimary = Color(0xFFAB2F00);
   static const Color _bannerGradientStart = Color(0xFF8B2500);
   static const Color _bannerGradientEnd = Color(0xFFFF6D00);
@@ -130,10 +95,17 @@ class _PaymentPageState extends State<PaymentPage> {
   PaymentState _paymentState = PaymentState.pending;
   int _lockedNominal = 0;
   bool _nominalInitialized = false;
+  int _remainingSeconds = 0;
+  String? _queueNumber;
+  bool _isPollingRequestActive = false;
 
   Timer? _simulationTimer;
   Timer? _autoNavigateTimer;
+  Timer? _pollingTimer;
+  Timer? _countdownTimer;
   bool _isNavigating = false;
+
+  bool get _isLiveApiSession => widget.orderSession != null;
 
   PaymentSimulationScenario get _activeScenario {
     return widget.scenario ??
@@ -144,7 +116,15 @@ class _PaymentPageState extends State<PaymentPage> {
   @override
   void initState() {
     super.initState();
-    if (widget.initialTotal != null) {
+    final session = widget.orderSession;
+    if (session != null) {
+      _lockedNominal = session.totalAmount;
+      _remainingSeconds =
+          session.remainingSeconds > 0 ? session.remainingSeconds : 300;
+      _queueNumber = session.queueNumber;
+      _nominalInitialized = true;
+      _startLiveOrderMonitoring();
+    } else if (widget.initialTotal != null) {
       _lockedNominal = widget.initialTotal!;
       _nominalInitialized = true;
     }
@@ -161,8 +141,68 @@ class _PaymentPageState extends State<PaymentPage> {
       _nominalInitialized = true;
     }
 
-    // Memulai timer simulasi sesuai skenario jika belum berjalan
-    _initiateSimulationIfNeeded();
+    if (!_isLiveApiSession) {
+      _initiateSimulationIfNeeded();
+    }
+  }
+
+  void _startLiveOrderMonitoring() {
+    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted || _paymentState != PaymentState.pending) return;
+      if (_remainingSeconds > 0) {
+        setState(() {
+          _remainingSeconds--;
+        });
+      }
+      if (_remainingSeconds <= 0) {
+        _pollOrderStatus();
+      }
+    });
+
+    _pollingTimer = Timer.periodic(widget.pollInterval, (_) {
+      _pollOrderStatus();
+    });
+  }
+
+  Future<void> _pollOrderStatus() async {
+    if (!mounted ||
+        _paymentState != PaymentState.pending ||
+        _isPollingRequestActive ||
+        widget.orderSession == null) {
+      return;
+    }
+
+    _isPollingRequestActive = true;
+    try {
+      final updated = await KioskApiService.instance.fetchOrderStatus(
+        widget.orderSession!.orderCode,
+        sync: true,
+      );
+
+      if (!mounted || _paymentState != PaymentState.pending) return;
+
+      if (updated == null) {
+        if (_remainingSeconds <= 0) {
+          _triggerFailure();
+        }
+        return;
+      }
+
+      if (updated.status == 'paid') {
+        _queueNumber = updated.queueNumber;
+        _triggerSuccess();
+      } else if (updated.status == 'expired' ||
+          updated.status == 'cancelled' ||
+          updated.status == 'failed') {
+        _triggerFailure();
+      } else if (updated.remainingSeconds > 0) {
+        setState(() {
+          _remainingSeconds = updated.remainingSeconds;
+        });
+      }
+    } finally {
+      _isPollingRequestActive = false;
+    }
   }
 
   void _initiateSimulationIfNeeded() {
@@ -175,7 +215,6 @@ class _PaymentPageState extends State<PaymentPage> {
     } else if (scenario == PaymentSimulationScenario.simulateSuccess) {
       _simulationTimer = Timer(widget.simulationDelay, _triggerSuccess);
     }
-    // stayOnQr: tidak membuat timer transisi otomatis (tetap berada di halaman QR)
   }
 
   void _cancelAllTimers() {
@@ -183,6 +222,10 @@ class _PaymentPageState extends State<PaymentPage> {
     _simulationTimer = null;
     _autoNavigateTimer?.cancel();
     _autoNavigateTimer = null;
+    _pollingTimer?.cancel();
+    _pollingTimer = null;
+    _countdownTimer?.cancel();
+    _countdownTimer = null;
   }
 
   @override
@@ -191,7 +234,6 @@ class _PaymentPageState extends State<PaymentPage> {
     super.dispose();
   }
 
-  /// Pemicu simulasi pembayaran gagal (timeout atau pembatalan pesanan).
   void _triggerFailure() {
     if (!mounted || _paymentState != PaymentState.pending) return;
     _cancelAllTimers();
@@ -200,7 +242,6 @@ class _PaymentPageState extends State<PaymentPage> {
       _paymentState = PaymentState.failed;
     });
 
-    // Menahan tampilan selama tepat 3 detik, lalu mengosongkan keranjang dan kembali ke Screensaver
     _autoNavigateTimer = Timer(widget.resultDisplayDuration, () {
       if (!mounted) return;
       final cart = CartProvider.maybeOf(context, listen: false);
@@ -209,7 +250,6 @@ class _PaymentPageState extends State<PaymentPage> {
     });
   }
 
-  /// Pemicu simulasi pembayaran berhasil.
   void _triggerSuccess() {
     if (!mounted || _paymentState != PaymentState.pending) return;
     _cancelAllTimers();
@@ -218,7 +258,6 @@ class _PaymentPageState extends State<PaymentPage> {
       _paymentState = PaymentState.success;
     });
 
-    // Menahan tampilan selama tepat 3 detik, lalu mengosongkan keranjang dan kembali ke Screensaver
     _autoNavigateTimer = Timer(widget.resultDisplayDuration, () {
       if (!mounted) return;
       final cart = CartProvider.maybeOf(context, listen: false);
@@ -227,20 +266,38 @@ class _PaymentPageState extends State<PaymentPage> {
     });
   }
 
-  /// Pemicu simulasi sukses saat pengguna mengetuk area QR Code.
   void _handleQrTapped() {
     if (!mounted || _paymentState != PaymentState.pending) return;
+    if (_isLiveApiSession) return;
     _triggerSuccess();
   }
 
-  /// Penanganan tombol pembatalan "Batalkan Pesanan".
-  /// 1. Tampilkan layar Pembayaran Gagal.
-  /// 2. Layar Pembayaran Gagal bertahan selama 3 detik.
-  /// 3. Setelah 3 detik, kosongkan seluruh keranjang dan state transaksi terkait.
-  /// 4. Navigasikan pengguna ke Screensaver (SCR-01), bukan ke Menu.
   void _handleCancelOrder() {
     if (!mounted || _paymentState != PaymentState.pending) return;
+    final session = widget.orderSession;
+    if (session != null) {
+      unawaited(KioskApiService.instance.cancelOrder(session.orderCode));
+    }
     _triggerFailure();
+  }
+
+  Future<void> _copyQrisForSimulator() async {
+    final session = widget.orderSession;
+    if (session == null) return;
+    final textToCopy = (session.qrUrl?.isNotEmpty == true)
+        ? session.qrUrl!
+        : (session.qrString ?? '');
+    if (textToCopy.isEmpty) return;
+
+    await Clipboard.setData(ClipboardData(text: textToCopy));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Data QRIS disalin untuk Midtrans Simulator.'),
+        duration: Duration(seconds: 2),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
   }
 
   void _navigateToScreensaver() {
@@ -254,12 +311,17 @@ class _PaymentPageState extends State<PaymentPage> {
     );
   }
 
+  String _formatCountdown(int totalSeconds) {
+    final safe = totalSeconds < 0 ? 0 : totalSeconds;
+    final mins = (safe ~/ 60).toString().padLeft(2, '0');
+    final secs = (safe % 60).toString().padLeft(2, '0');
+    return '$mins:$secs';
+  }
+
   @override
   Widget build(BuildContext context) {
     final isPending = _paymentState == PaymentState.pending;
 
-    // PopScope dinonaktifkan (canPop: false) agar pengguna hanya dapat membatalkan
-    // melalui tombol Batalkan Pesanan.
     return PopScope(
       canPop: false,
       child: Scaffold(
@@ -267,10 +329,7 @@ class _PaymentPageState extends State<PaymentPage> {
         body: SafeArea(
           child: Column(
             children: [
-              // ── Header Bar (Hanya tampil pada Pending / QR State) ─────────
               if (isPending) _buildHeaderBar(),
-
-              // ── Area Tengah (Main Payment Card) ──────────────────────────
               Expanded(
                 child: Center(
                   child: SingleChildScrollView(
@@ -284,8 +343,6 @@ class _PaymentPageState extends State<PaymentPage> {
                   ),
                 ),
               ),
-
-              // ── Panel Bawah (Hanya tampil pada Pending / QR State) ────────
               if (isPending) _buildBottomPanel(),
             ],
           ),
@@ -294,7 +351,6 @@ class _PaymentPageState extends State<PaymentPage> {
     );
   }
 
-  /// Header Bar statis: 2 baris teks tanpa tombol navigasi kembali.
   Widget _buildHeaderBar() {
     return Container(
       key: const ValueKey('payment_header_bar'),
@@ -310,35 +366,67 @@ class _PaymentPageState extends State<PaymentPage> {
           ),
         ],
       ),
-      child: const Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(
-            'SMART H-EAT',
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w900,
-              color: _brandPrimary,
-              letterSpacing: 0.5,
-            ),
+          const Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'SMART H-EAT',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w900,
+                  color: _brandPrimary,
+                  letterSpacing: 0.5,
+                ),
+              ),
+              SizedBox(height: 2),
+              Text(
+                'Pembayaran',
+                style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                  color: _textDark,
+                  letterSpacing: -0.3,
+                ),
+              ),
+            ],
           ),
-          SizedBox(height: 2),
-          Text(
-            'Pembayaran',
-            style: TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.w800,
-              color: _textDark,
-              letterSpacing: -0.3,
+          if (_isLiveApiSession)
+            Container(
+              key: const ValueKey('payment_countdown_badge'),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFECE5),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.timer_outlined,
+                    size: 16,
+                    color: _brandPrimary,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    _formatCountdown(_remainingSeconds),
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                      color: _brandPrimary,
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
         ],
       ),
     );
   }
 
-  /// Main Payment Card vertikal dengan sudut membulat dan drop shadow tegas.
   Widget _buildMainPaymentCard() {
     return Container(
       key: const ValueKey('main_payment_card'),
@@ -360,10 +448,7 @@ class _PaymentPageState extends State<PaymentPage> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            // ── Nominal Header Banner ──────────────────────────────────────
             _buildNominalHeaderBanner(),
-
-            // ── Area Isi Bagian Bawah Kartu ────────────────────────────────
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
               child: Center(child: _buildCardContent()),
@@ -374,8 +459,6 @@ class _PaymentPageState extends State<PaymentPage> {
     );
   }
 
-  /// Nominal Header Banner dengan gradasi horizontal dan nominal besar di tengah.
-  /// Nominal tidak memiliki awalan 'Rp'.
   Widget _buildNominalHeaderBanner() {
     final formatted = PaymentPage.formatNominal(_lockedNominal);
 
@@ -391,24 +474,35 @@ class _PaymentPageState extends State<PaymentPage> {
           colors: [_bannerGradientStart, _bannerGradientEnd],
         ),
       ),
-      child: Center(
-        child: Text(
-          formatted,
-          style: const TextStyle(
-            fontSize: 42,
-            fontWeight: FontWeight.w900,
-            color: Colors.white,
-            letterSpacing: 0.5,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            formatted,
+            style: const TextStyle(
+              fontSize: 42,
+              fontWeight: FontWeight.w900,
+              color: Colors.white,
+              letterSpacing: 0.5,
+            ),
           ),
-        ),
+          if (_isLiveApiSession && widget.orderSession!.orderCode.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              widget.orderSession!.orderCode,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: Colors.white.withValues(alpha: 0.9),
+                letterSpacing: 0.5,
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }
 
-  /// Konten di dalam Main Payment Card yang berganti sesuai state:
-  /// - Pending: QR Code Container + Instruksi Pindai
-  /// - Failed: Failed Status Box
-  /// - Success: Success Status Box
   Widget _buildCardContent() {
     switch (_paymentState) {
       case PaymentState.pending:
@@ -420,10 +514,35 @@ class _PaymentPageState extends State<PaymentPage> {
     }
   }
 
-  /// Kotak Kode QR bergaris tepi hitam tebal disertai instruksi pemindaian.
-  /// Area QR Code dapat diketuk untuk memicu simulasi pembayaran berhasil secara lokal.
+  Widget _buildQrInnerContent() {
+    final session = widget.orderSession;
+    if (session != null) {
+      if (session.qrString != null && session.qrString!.isNotEmpty) {
+        return QrImageView(
+          data: session.qrString!,
+          version: QrVersions.auto,
+          padding: EdgeInsets.zero,
+          backgroundColor: Colors.white,
+        );
+      }
+      if (session.qrUrl != null && session.qrUrl!.isNotEmpty) {
+        return Image.network(
+          session.qrUrl!,
+          fit: BoxFit.contain,
+          errorBuilder: (_, _, _) => const _QrCodeDisplay(),
+        );
+      }
+    }
+    return const _QrCodeDisplay();
+  }
+
   Widget _buildQrCodeContainer() {
-    final canTap = _paymentState == PaymentState.pending;
+    final canTap = _paymentState == PaymentState.pending && !_isLiveApiSession;
+    final session = widget.orderSession;
+    final hasCopyableQris = session != null &&
+        ((session.qrUrl?.isNotEmpty ?? false) ||
+            (session.qrString?.isNotEmpty ?? false));
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -445,7 +564,7 @@ class _PaymentPageState extends State<PaymentPage> {
                 border: Border.all(color: Colors.black, width: 3.5),
               ),
               padding: const EdgeInsets.all(14),
-              child: const _QrCodeDisplay(),
+              child: _buildQrInnerContent(),
             ),
           ),
         ),
@@ -460,11 +579,25 @@ class _PaymentPageState extends State<PaymentPage> {
             color: Color(0xFF666666),
           ),
         ),
+        if (kDebugMode && hasCopyableQris) ...[
+          const SizedBox(height: 12),
+          TextButton.icon(
+            key: const ValueKey('copy_qris_debug_button'),
+            onPressed: _copyQrisForSimulator,
+            icon: const Icon(Icons.copy_rounded, size: 16),
+            label: const Text(
+              'Salin QRIS (Midtrans Simulator)',
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+            ),
+            style: TextButton.styleFrom(
+              foregroundColor: _brandPrimary,
+            ),
+          ),
+        ],
       ],
     );
   }
 
-  /// Kotak Status Pembayaran Gagal berbingkai merah tipis.
   Widget _buildFailedStatusBox() {
     return Container(
       key: const ValueKey('failed_status_box'),
@@ -517,7 +650,6 @@ class _PaymentPageState extends State<PaymentPage> {
     );
   }
 
-  /// Kotak Status Pembayaran Berhasil berbingkai hijau terang tipis.
   Widget _buildSuccessStatusBox() {
     return Container(
       key: const ValueKey('success_status_box'),
@@ -554,6 +686,15 @@ class _PaymentPageState extends State<PaymentPage> {
               child: Icon(Icons.check_rounded, color: Colors.white, size: 42),
             ),
           ),
+          if (_queueNumber != null && _queueNumber!.isNotEmpty)
+            Text(
+              'Antrean: $_queueNumber',
+              style: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w900,
+                color: _statusGreen,
+              ),
+            ),
           const Text(
             'Pesanan Anda berhasil diproses dan akan segera disiapkan.',
             textAlign: TextAlign.center,
@@ -570,7 +711,6 @@ class _PaymentPageState extends State<PaymentPage> {
     );
   }
 
-  /// Fixed Bottom Action Panel dengan tombol "Batalkan Pesanan".
   Widget _buildBottomPanel() {
     return Container(
       key: const ValueKey('payment_bottom_panel'),
@@ -614,7 +754,6 @@ class _PaymentPageState extends State<PaymentPage> {
   }
 }
 
-/// Widget penggambaran QR Code hitam-putih presisi dan realistis menggunakan CustomPainter.
 class _QrCodeDisplay extends StatelessWidget {
   const _QrCodeDisplay();
 
@@ -634,7 +773,6 @@ class _QrPainter extends CustomPainter {
       (_) => List.generate(_gridSize, (_) => false),
     );
 
-    // 1. Tiga Finder Patterns (Sudut Kiri-Atas, Kanan-Atas, Kiri-Bawah)
     void drawFinderPattern(int startRow, int startCol) {
       for (int r = 0; r < 7; r++) {
         for (int c = 0; c < 7; c++) {
@@ -649,14 +787,12 @@ class _QrPainter extends CustomPainter {
     drawFinderPattern(0, _gridSize - 7);
     drawFinderPattern(_gridSize - 7, 0);
 
-    // 2. Timing Patterns (baris 6 dan kolom 6)
     for (int i = 7; i < _gridSize - 7; i++) {
       final val = i.isEven;
       matrix[6][i] = val;
       matrix[i][6] = val;
     }
 
-    // 3. Alignment Pattern dekat kanan-bawah
     const alignRow = _gridSize - 7;
     const alignCol = _gridSize - 7;
     for (int r = -2; r <= 2; r++) {
@@ -667,17 +803,15 @@ class _QrPainter extends CustomPainter {
       }
     }
 
-    // 4. Modul Data Dummy Berpola Deterministik (Seed Tetap)
     final random = Random(42);
     for (int r = 0; r < _gridSize; r++) {
       for (int c = 0; c < _gridSize; c++) {
-        // Jangan timpa Finder Patterns & Separator (7x7 + 1 margin)
         final inTopLeft = r <= 7 && c <= 7;
         final inTopRight = r <= 7 && c >= _gridSize - 8;
         final inBottomLeft = r >= _gridSize - 8 && c <= 7;
         final inTiming =
             (r == 6 && c >= 7 && c < _gridSize - 7) ||
-            (c == 6 && r >= 7 && r < _gridSize - 7);
+                (c == 6 && r >= 7 && r < _gridSize - 7);
         final inAlignment =
             (r - alignRow).abs() <= 2 && (c - alignCol).abs() <= 2;
 
