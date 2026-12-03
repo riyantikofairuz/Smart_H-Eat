@@ -25,6 +25,17 @@ class _BannerCarouselState extends State<BannerCarousel> {
     _startAutoSlide();
   }
 
+  @override
+  void didUpdateWidget(covariant BannerCarousel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.banners.length != widget.banners.length) {
+      if (_currentIndex >= widget.banners.length) {
+        _currentIndex = 0;
+      }
+      _startAutoSlide();
+    }
+  }
+
   void _startAutoSlide() {
     _autoSlideTimer?.cancel();
     if (widget.banners.length <= 1) return;
@@ -45,7 +56,6 @@ class _BannerCarouselState extends State<BannerCarousel> {
       setState(() {
         _currentIndex = index;
       });
-      // Restart auto-slide timer to ensure consistent 4-second delay after manual swipe
       _startAutoSlide();
     }
   }
@@ -55,6 +65,47 @@ class _BannerCarouselState extends State<BannerCarousel> {
     _autoSlideTimer?.cancel();
     _pageController.dispose();
     super.dispose();
+  }
+
+  Widget _buildBannerImage(BannerItem banner) {
+    Widget fallback() => Container(
+          color: const Color(0xFFFFECE5),
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.image_outlined,
+                  size: 40,
+                  color: Color(0xFFAB2F00),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  banner.title,
+                  style: const TextStyle(
+                    color: Color(0xFFAB2F00),
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+
+    if (banner.imagePath.startsWith('http://') ||
+        banner.imagePath.startsWith('https://')) {
+      return Image.network(
+        banner.imagePath,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => fallback(),
+      );
+    }
+
+    return Image.asset(
+      banner.imagePath,
+      fit: BoxFit.cover,
+      errorBuilder: (_, _, _) => fallback(),
+    );
   }
 
   @override
@@ -93,40 +144,9 @@ class _BannerCarouselState extends State<BannerCarousel> {
                   itemCount: widget.banners.length,
                   onPageChanged: _onPageChanged,
                   itemBuilder: (context, index) {
-                    final banner = widget.banners[index];
-                    return Image.asset(
-                      banner.imagePath,
-                      fit: BoxFit.cover,
-                      errorBuilder: (context, error, stackTrace) {
-                        return Container(
-                          color: const Color(0xFFFFECE5),
-                          child: Center(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Icon(
-                                  Icons.image_outlined,
-                                  size: 40,
-                                  color: Color(0xFFAB2F00),
-                                ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  banner.title,
-                                  style: const TextStyle(
-                                    color: Color(0xFFAB2F00),
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        );
-                      },
-                    );
+                    return _buildBannerImage(widget.banners[index]);
                   },
                 ),
-
-                // Dots indicator: overlay at the bottom inside the banner
                 Positioned(
                   bottom: 8,
                   left: 0,
