@@ -1,17 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../models/cart_item.dart';
+import '../models/customer_variation.dart';
 import '../models/product_item.dart';
 import '../models/topping_item.dart';
 import '../providers/cart_provider.dart';
 import '../widgets/fly_to_cart_animation.dart';
 import '../widgets/smart_heat_header.dart';
 
-/// SCR-03 — Detail Menu Page
-///
-/// Menampilkan detail produk dengan kesetiaan penuh terhadap desain referensi `Menu Detail.png`.
-/// Menyediakan kontrol kustomisasi (porsi, kepedasan, topping) yang bersih dan minimalis,
-/// serta tombol utama "Tambah pesanan" berwarna #AB2F00 dengan total harga real-time.
 class ProductDetailScreen extends StatefulWidget {
   final ProductItem product;
 
@@ -22,39 +18,82 @@ class ProductDetailScreen extends StatefulWidget {
 }
 
 class _ProductDetailScreenState extends State<ProductDetailScreen> {
-  // ── GlobalKey untuk mengukur posisi gambar produk untuk animasi terbang ────
   final GlobalKey _productImageKey = GlobalKey();
 
-  // ── State kustomisasi pesanan ──────────────────────────────────────────────
   int _quantity = 1;
   String _spiceLevel = 'Tidak pedas';
+  CustomerVariationOption? _selectedRequiredOption;
 
-  // Set ID topping yang dipilih (boleh lebih dari satu, independen)
   final Set<String> _selectedToppingIds = {};
-
-  // Flag pencegah double-tap pada tombol "Tambah pesanan"
   bool _isAddingToCart = false;
 
-  // ── Constants Palet Desain Referensi ───────────────────────────────────────
-  static const _brandTerracotta = Color(
-    0xFFAB2F00,
-  ); // Warna tombol utama & brand
-  static const _peachBackground = Color(
-    0xFFFFE1D1,
-  ); // Background wadah deskripsi
-  static const _pageBackground = Color(0xFFFAF8FF); // Background halaman
-  static const _neutralControl = Color(0xFF313131); // Kontrol pill kepedasan
-  static const _spiceLevels = ['Tidak pedas', 'Sedang', 'Pedas'];
+  static const _brandTerracotta = Color(0xFFAB2F00);
+  static const _peachBackground = Color(0xFFFFE1D1);
+  static const _pageBackground = Color(0xFFFAF8FF);
+  static const _neutralControl = Color(0xFF313131);
+  static const _fallbackSpiceLevels = ['Tidak pedas', 'Sedang', 'Pedas'];
 
-  // ── Kalkulasi harga ────────────────────────────────────────────────────────
-  List<ToppingItem> get _selectedToppings => ToppingItem.defaultToppings
+  bool get _hasApiVariations => widget.product.variationGroups.isNotEmpty;
+
+  CustomerVariationGroup? get _requiredGroup {
+    for (final group in widget.product.variationGroups) {
+      if (group.isRequired && group.options.isNotEmpty) {
+        return group;
+      }
+    }
+    return null;
+  }
+
+  List<ToppingItem> get _availableToppings {
+    if (!_hasApiVariations) {
+      return ToppingItem.defaultToppings;
+    }
+
+    final items = <ToppingItem>[];
+    for (final group in widget.product.variationGroups) {
+      if (!group.isRequired) {
+        for (final opt in group.options) {
+          items.add(
+            ToppingItem(
+              id: 'opt_${opt.id}',
+              optionId: opt.id,
+              name: opt.name,
+              price: opt.extraPrice,
+            ),
+          );
+        }
+      }
+    }
+    return items;
+  }
+
+  int get _maxQuantity {
+    final stock = widget.product.stock;
+    if (stock == null) return 99;
+    return stock > 0 ? stock : 0;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    final req = _requiredGroup;
+    if (req != null && req.options.isNotEmpty) {
+      _selectedRequiredOption = req.options.first;
+      _spiceLevel = req.options.first.name;
+    }
+  }
+
+  List<ToppingItem> get _selectedToppings => _availableToppings
       .where((t) => _selectedToppingIds.contains(t.id))
       .toList();
+
+  int get _spiceExtraPrice => _selectedRequiredOption?.extraPrice ?? 0;
 
   int get _toppingPricePerServing =>
       _selectedToppings.fold(0, (sum, t) => sum + t.price);
 
-  int get _pricePerServing => widget.product.price + _toppingPricePerServing;
+  int get _pricePerServing =>
+      widget.product.price + _spiceExtraPrice + _toppingPricePerServing;
 
   int get _totalPrice => _pricePerServing * _quantity;
 
@@ -70,24 +109,31 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
     return 'Rp ${buf.toString().split('').reversed.join('')}';
   }
 
-  // ── Tambah ke keranjang ────────────────────────────────────────────────────
   void _addToCart() {
-    if (_isAddingToCart) return;
+    if (_isAddingToCart || widget.product.isOutOfStock) return;
     setState(() => _isAddingToCart = true);
+
+    final optionIds = <int>[
+      if (_selectedRequiredOption != null) _selectedRequiredOption!.id,
+      ..._selectedToppings.map((t) => t.optionId).whereType<int>(),
+    ];
 
     final item = CartItem(
       productId: widget.product.id,
+      menuId: widget.product.menuId,
       productName: widget.product.name,
       productImagePath: widget.product.imagePath,
       basePrice: widget.product.price,
+      spiceExtraPrice: _spiceExtraPrice,
       quantity: _quantity,
       spiceLevel: _spiceLevel,
       selectedToppings: _selectedToppings,
+      variationOptionIds: optionIds,
+      maxStock: widget.product.stock,
     );
 
     final cartNotifier = CartProvider.of(context, listen: false);
 
-    // Hitung koordinat awal gambar produk di Detail Menu
     final renderBox =
         _productImageKey.currentContext?.findRenderObject() as RenderBox?;
     final Rect startRect;
@@ -99,20 +145,15 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
       startRect = Rect.fromLTWH(0, 80, mediaQuery.size.width, 240);
     }
 
-    // Target animasi adalah posisi ikon keranjang di header Menu Page
     final Offset targetCenter = cartNotifier.getCartIconCenter(context);
 
-    // Jalankan animasi produk terbang menuju ikon keranjang
     FlyToCartAnimation.run(
       context: context,
       imagePath: widget.product.imagePath,
       startRect: startRect,
       targetCenter: targetCenter,
       onCompleted: () {
-        // Simpan / gabungkan ke keranjang setelah animasi selesai
         cartNotifier.addItem(item);
-
-        // Kembali ke Menu Page setelah berhasil menambahkan pesanan
         if (mounted) {
           Navigator.of(context).pop();
         }
@@ -120,26 +161,23 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
     );
   }
 
-  // ── Build ──────────────────────────────────────────────────────────────────
   @override
   Widget build(BuildContext context) {
+    final toppings = _availableToppings;
+
     return Scaffold(
       backgroundColor: _pageBackground,
-      // ── Fixed Bottom Bar Sesuai Desain Referensi ─────────────────────────────
       bottomNavigationBar: _buildBottomBar(),
       body: SafeArea(
-        bottom: false, // bottom ditangani oleh bottomNavigationBar
+        bottom: false,
         child: Column(
           children: [
-            // ── Header: Sesuai Menu Detail.png (tanpa ikon keranjang, simple arrow) ──
             SmartHeatHeader(
               pageTitle: 'Detail Menu',
               showLogo: false,
               simpleBack: true,
               onBack: () => Navigator.of(context).pop(),
             ),
-
-            // ── Scrollable Content ─────────────────────────────────────────────
             Expanded(
               child: SingleChildScrollView(
                 physics: const BouncingScrollPhysics(),
@@ -157,9 +195,10 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                           _buildQuantitySection(),
                           const SizedBox(height: 24),
                           _buildSpiceSection(),
-                          const SizedBox(height: 24),
-                          _buildToppingSection(),
-                          // Jarak aman agar konten tidak tertutup fixed bottom bar
+                          if (toppings.isNotEmpty) ...[
+                            const SizedBox(height: 24),
+                            _buildToppingSection(toppings),
+                          ],
                           const SizedBox(height: 120),
                         ],
                       ),
@@ -174,43 +213,49 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
     );
   }
 
-  // ── Section: Hero Image (Proporsi & Posisi Sesuai Referensi) ────────────────
   Widget _buildHeroImage() {
+    final path = widget.product.imagePath;
+    Widget fallback() => Container(
+          color: const Color(0xFFFFECE5),
+          child: const Center(
+            child: Icon(
+              Icons.fastfood_outlined,
+              size: 64,
+              color: _brandTerracotta,
+            ),
+          ),
+        );
+
+    final imageWidget =
+        (path.startsWith('http://') || path.startsWith('https://'))
+            ? Image.network(
+                path,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => fallback(),
+              )
+            : Image.asset(
+                path,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => fallback(),
+              );
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 14, 14, 0),
       child: ClipRRect(
         key: _productImageKey,
         borderRadius: BorderRadius.circular(8),
         child: AspectRatio(
-          aspectRatio:
-              1.08, // Mendekati 1:1 sesuai Menu Detail.png (2780 x 2584 px)
-          child: Image.asset(
-            widget.product.imagePath,
-            fit: BoxFit.cover,
-            errorBuilder: (context, error, stackTrace) {
-              return Container(
-                color: const Color(0xFFFFECE5),
-                child: const Center(
-                  child: Icon(
-                    Icons.fastfood_outlined,
-                    size: 64,
-                    color: _brandTerracotta,
-                  ),
-                ),
-              );
-            },
-          ),
+          aspectRatio: 1.08,
+          child: imageWidget,
         ),
       ),
     );
   }
 
-  // ── Section: Product Info (Tipografi & Warna Sesuai Referensi) ──────────────
   Widget _buildProductInfo() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Nama produk: font besar, elegan, tidak terlalu tebal
         Text(
           widget.product.name,
           style: const TextStyle(
@@ -222,19 +267,47 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
           ),
         ),
         const SizedBox(height: 8),
-
-        // Harga: Hitam pekat, sangat tegas sesuai Menu Detail.png
-        Text(
-          widget.product.formattedPrice,
-          style: const TextStyle(
-            fontSize: 32,
-            fontWeight: FontWeight.w900,
-            color: Color(0xFF000000),
-            letterSpacing: -0.5,
-          ),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Text(
+              widget.product.formattedPrice,
+              style: const TextStyle(
+                fontSize: 32,
+                fontWeight: FontWeight.w900,
+                color: Color(0xFF000000),
+                letterSpacing: -0.5,
+              ),
+            ),
+            if (widget.product.stock != null) ...[
+              const SizedBox(width: 12),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: widget.product.isOutOfStock
+                      ? const Color(0xFFFEE2E2)
+                      : const Color(0xFFDCFCE7),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  widget.product.isOutOfStock
+                      ? 'Stok Habis'
+                      : 'Stok: ${widget.product.stock}',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: widget.product.isOutOfStock
+                        ? const Color(0xFFB91C1C)
+                        : const Color(0xFF15803D),
+                  ),
+                ),
+              ),
+            ],
+          ],
         ),
-
-        // Deskripsi dalam wadah peach (#FFE1D1) dengan sudut melengkung tanpa border
         if (widget.product.description != null) ...[
           const SizedBox(height: 16),
           Container(
@@ -259,8 +332,9 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
     );
   }
 
-  // ── Section: Quantity (Pengatur Jumlah Porsi yang Sederhana) ────────────────
   Widget _buildQuantitySection() {
+    final canIncrement = _quantity < _maxQuantity;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -275,7 +349,6 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
         const SizedBox(height: 12),
         Row(
           children: [
-            // Tombol minus
             _QuantityButton(
               icon: Icons.remove,
               enabled: _quantity > 1,
@@ -283,7 +356,6 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                 if (_quantity > 1) setState(() => _quantity--);
               },
             ),
-            // Tampilan angka
             SizedBox(
               width: 48,
               child: Center(
@@ -297,11 +369,12 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                 ),
               ),
             ),
-            // Tombol plus
             _QuantityButton(
               icon: Icons.add,
-              enabled: true,
-              onTap: () => setState(() => _quantity++),
+              enabled: canIncrement,
+              onTap: () {
+                if (canIncrement) setState(() => _quantity++);
+              },
             ),
             const SizedBox(width: 12),
             const Text(
@@ -318,8 +391,64 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
     );
   }
 
-  // ── Section: Spice Level (Pill Neutral #313131 Konsisten Menu) ─────────────
   Widget _buildSpiceSection() {
+    final reqGroup = _requiredGroup;
+
+    if (reqGroup != null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            reqGroup.name,
+            style: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF000000),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: reqGroup.options.map((opt) {
+              final isActive = _selectedRequiredOption?.id == opt.id;
+              final label = opt.extraPrice > 0
+                  ? '${opt.name} (${opt.formattedExtraPrice})'
+                  : opt.name;
+
+              return GestureDetector(
+                onTap: () {
+                  setState(() {
+                    _selectedRequiredOption = opt;
+                    _spiceLevel = opt.name;
+                  });
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 9,
+                  ),
+                  decoration: BoxDecoration(
+                    color: isActive ? _neutralControl : Colors.transparent,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: _neutralControl, width: 1.5),
+                  ),
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: isActive ? FontWeight.w700 : FontWeight.w600,
+                      color: isActive ? Colors.white : _neutralControl,
+                    ),
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+        ],
+      );
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -333,7 +462,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
         ),
         const SizedBox(height: 12),
         Row(
-          children: _spiceLevels.map((level) {
+          children: _fallbackSpiceLevels.map((level) {
             final isActive = _spiceLevel == level;
             return Padding(
               padding: const EdgeInsets.only(right: 10),
@@ -366,8 +495,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
     );
   }
 
-  // ── Section: Toppings (Bersih, Rapi, Tanpa Kartu Berulang) ─────────────────
-  Widget _buildToppingSection() {
+  Widget _buildToppingSection(List<ToppingItem> toppings) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -389,7 +517,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
           ),
         ),
         const SizedBox(height: 10),
-        ...ToppingItem.defaultToppings.map((topping) {
+        ...toppings.map((topping) {
           final isSelected = _selectedToppingIds.contains(topping.id);
           return InkWell(
             onTap: () {
@@ -406,7 +534,6 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
               padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
               child: Row(
                 children: [
-                  // Checkbox sederhana
                   Container(
                     width: 20,
                     height: 20,
@@ -425,27 +552,23 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                         : null,
                   ),
                   const SizedBox(width: 12),
-                  // Nama topping
                   Expanded(
                     child: Text(
                       topping.name,
                       style: TextStyle(
                         fontSize: 15,
-                        fontWeight: isSelected
-                            ? FontWeight.w700
-                            : FontWeight.w500,
+                        fontWeight:
+                            isSelected ? FontWeight.w700 : FontWeight.w500,
                         color: const Color(0xFF1A1A1A),
                       ),
                     ),
                   ),
-                  // Harga topping
                   Text(
                     topping.formattedPrice,
                     style: TextStyle(
                       fontSize: 14,
-                      fontWeight: isSelected
-                          ? FontWeight.w700
-                          : FontWeight.w600,
+                      fontWeight:
+                          isSelected ? FontWeight.w700 : FontWeight.w600,
                       color: isSelected
                           ? _brandTerracotta
                           : const Color(0xFF666666),
@@ -460,8 +583,9 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
     );
   }
 
-  // ── Bottom Action Bar (Warna #AB2F00 Sesuai Referensi Menu Detail.png) ─────
   Widget _buildBottomBar() {
+    final disabled = _isAddingToCart || widget.product.isOutOfStock;
+
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
@@ -482,39 +606,42 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
             width: double.infinity,
             child: ElevatedButton(
               style: ElevatedButton.styleFrom(
-                backgroundColor:
-                    _brandTerracotta, // Terracotta #AB2F00 dari referensi
+                backgroundColor: _brandTerracotta,
                 foregroundColor: Colors.white,
                 elevation: 0,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16),
                 ),
               ),
-              onPressed: _isAddingToCart ? null : _addToCart,
+              onPressed: disabled ? null : _addToCart,
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const Text(
-                    'Tambah pesanan',
-                    style: TextStyle(
+                  Text(
+                    widget.product.isOutOfStock
+                        ? 'Stok Habis'
+                        : 'Tambah pesanan',
+                    style: const TextStyle(
                       fontSize: 17,
                       fontWeight: FontWeight.w800,
                       letterSpacing: 0.3,
                     ),
                   ),
-                  Container(
-                    margin: const EdgeInsets.symmetric(horizontal: 12),
-                    width: 1.5,
-                    height: 18,
-                    color: Colors.white.withValues(alpha: 0.45),
-                  ),
-                  Text(
-                    _formatRupiah(_totalPrice),
-                    style: const TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w900,
+                  if (!widget.product.isOutOfStock) ...[
+                    Container(
+                      margin: const EdgeInsets.symmetric(horizontal: 12),
+                      width: 1.5,
+                      height: 18,
+                      color: Colors.white.withValues(alpha: 0.45),
                     ),
-                  ),
+                    Text(
+                      _formatRupiah(_totalPrice),
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -525,7 +652,6 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   }
 }
 
-// ── Helper widget: Quantity Button Sederhana Tanpa Dekorasi Berlebih ───────────
 class _QuantityButton extends StatelessWidget {
   final IconData icon;
   final bool enabled;
