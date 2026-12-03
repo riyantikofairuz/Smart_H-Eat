@@ -1,11 +1,12 @@
-/// Model untuk satu topping pilihan (data dummy lokal).
 class ToppingItem {
   final String id;
+  final int? optionId;
   final String name;
-  final int price; // harga tambahan per porsi, dalam Rupiah (integer)
+  final int price;
 
   const ToppingItem({
     required this.id,
+    this.optionId,
     required this.name,
     required this.price,
   });
@@ -22,7 +23,6 @@ class ToppingItem {
     return '+Rp ${buffer.toString().split('').reversed.join('')}';
   }
 
-  /// Daftar topping dummy yang tersedia untuk seluruh produk mie.
   static const List<ToppingItem> defaultToppings = [
     ToppingItem(id: 'top_1', name: 'Telur', price: 4000),
     ToppingItem(id: 'top_2', name: 'Seafood Extra', price: 8000),

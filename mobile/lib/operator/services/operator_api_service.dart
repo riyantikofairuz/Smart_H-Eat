@@ -1,176 +1,472 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
+
 import 'package:http/http.dart' as http;
+
 import '../../shared/constants/app_constants.dart';
 import '../models/category_model.dart';
 import '../models/menu_model.dart';
+import '../models/operator_model.dart';
+import '../models/order_model.dart';
+import '../models/restock_log_model.dart';
+import '../models/sales_report_model.dart';
 
-/// Hasil panggilan API: [data] terisi jika sukses, [error] terisi jika gagal.
 class ApiResult<T> {
   final T? data;
   final String? error;
+
   const ApiResult.success(this.data) : error = null;
   const ApiResult.failure(this.error) : data = null;
+
   bool get ok => error == null;
 }
 
-/// Klien HTTP untuk endpoint Laravel menu & kategori milik operator.
+enum OperatorLoginOutcome {
+  authenticated,
+  rejected,
+  offline,
+}
+
+class OperatorLoginAttempt {
+  final OperatorLoginOutcome outcome;
+  final OperatorModel? operator;
+  final String? message;
+
+  const OperatorLoginAttempt._({
+    required this.outcome,
+    this.operator,
+    this.message,
+  });
+
+  factory OperatorLoginAttempt.authenticated(OperatorModel operator) {
+    return OperatorLoginAttempt._(
+      outcome: OperatorLoginOutcome.authenticated,
+      operator: operator,
+    );
+  }
+
+  factory OperatorLoginAttempt.rejected(String message) {
+    return OperatorLoginAttempt._(
+      outcome: OperatorLoginOutcome.rejected,
+      message: message,
+    );
+  }
+
+  factory OperatorLoginAttempt.offline() {
+    return const OperatorLoginAttempt._(
+      outcome: OperatorLoginOutcome.offline,
+    );
+  }
+}
+
 class OperatorApiService {
-  final String? Function() _tokenProvider;
-  static const Duration _timeout = Duration(seconds: 10);
-  OperatorApiService(this._tokenProvider);
+  static OperatorApiService? overrideInstance;
+  static final OperatorApiService _defaultInstance = OperatorApiService();
 
-  // ---------- Kategori ----------
+  static OperatorApiService get instance => overrideInstance ?? _defaultInstance;
 
-  Future<ApiResult<List<CategoryModel>>> fetchCategories() async {
-    final r = await _send('GET', '/categories');
-    if (!r.ok) return ApiResult.failure(r.error);
-    final list = (r.data as List)
-        .map((e) => CategoryModel.fromJson(e as Map<String, dynamic>))
-        .toList();
-    return ApiResult.success(list);
+  final http.Client _client;
+  final String _baseUrl;
+  String? _authToken;
+
+  OperatorApiService({
+    http.Client? client,
+    String? baseUrl,
+  })  : _client = client ?? http.Client(),
+        _baseUrl = baseUrl ?? AppConstants.apiV1BaseUrl;
+
+  bool get hasToken => _authToken != null && _authToken!.isNotEmpty;
+
+  void setToken(String? token) {
+    _authToken = token;
   }
 
-  /// Simpan seluruh daftar kategori. Hanya id yang dikenal server
-  /// ([serverIds]) yang dikirim; kategori baru dikirim tanpa id.
-  Future<ApiResult<void>> syncCategories(
-    List<CategoryModel> categories,
-    Set<int> serverIds,
-  ) async {
-    final body = {
-      'categories': [
-        for (int i = 0; i < categories.length; i++)
-          {
-            'id': serverIds.contains(categories[i].categoryId)
-                ? categories[i].categoryId
-                : null,
-            'name': categories[i].name,
-            'order': i,
-          },
-      ],
-    };
-    final r = await _send('PUT', '/categories/sync', body: body);
-    return r.ok ? const ApiResult.success(null) : ApiResult.failure(r.error);
-  }
-
-  // ---------- Menu ----------
-
-  Future<ApiResult<List<MenuModel>>> fetchMenus() async {
-    final r = await _send('GET', '/menus');
-    if (!r.ok) return ApiResult.failure(r.error);
-    final list = (r.data as List)
-        .map((e) => MenuModel.fromJson(e as Map<String, dynamic>))
-        .toList();
-    return ApiResult.success(list);
-  }
-
-  Future<ApiResult<MenuModel>> createMenu(MenuModel menu) async {
-    final r = await _send('POST', '/menus', body: _menuBody(menu));
-    if (!r.ok) return ApiResult.failure(r.error);
-    return ApiResult.success(MenuModel.fromJson(r.data as Map<String, dynamic>));
-  }
-
-  Future<ApiResult<MenuModel>> updateMenu(MenuModel menu) async {
-    final r = await _send('PUT', '/menus/${menu.menuId}', body: _menuBody(menu));
-    if (!r.ok) return ApiResult.failure(r.error);
-    return ApiResult.success(MenuModel.fromJson(r.data as Map<String, dynamic>));
-  }
-
-  Future<ApiResult<void>> deleteMenu(int id) async {
-    final r = await _send('DELETE', '/menus/$id');
-    return r.ok ? const ApiResult.success(null) : ApiResult.failure(r.error);
-  }
-
-  // Body dibuat manual: Laravel menolak price "30000.0" (float) untuk aturan
-  // `integer`, jadi harga harus dikirim sebagai int.
-  Map<String, dynamic> _menuBody(MenuModel m) => {
-        'category_id': m.categoryId,
-        'name': m.name,
-        'description': m.description,
-        'characteristic': m.characteristic,
-        'price': m.price.round(),
-        'spiciness': m.spiciness,
-        'image_url': m.imageUrl,
-        'stock': m.stock.clamp(0, 10),
-        'max_slot': m.slotCapacity.clamp(1, 10),
-        'min_stock_threshold': m.minStock,
+  Map<String, String> get _authHeaders => {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+        if (hasToken) 'Authorization': 'Bearer $_authToken',
       };
 
-  // ---------- HTTP helper ----------
-
-  Future<ApiResult<dynamic>> _send(
-    String method,
-    String path, {
-    Map<String, dynamic>? body,
-  }) async {
-    final token = _tokenProvider();
-    final uri = Uri.parse('${AppConstants.baseUrl}$path');
-    final headers = {
-      'Accept': 'application/json',
-      'Content-Type': 'application/json',
-      if (token != null) 'Authorization': 'Bearer $token',
-    };
-    final encoded = body == null ? null : jsonEncode(body);
-
+  Future<OperatorLoginAttempt> login(String username, String password) async {
     try {
-      late final http.Response res;
-      switch (method) {
-        case 'POST':
-          res = await http
-              .post(uri, headers: headers, body: encoded)
-              .timeout(_timeout);
-          break;
-        case 'PUT':
-          res = await http
-              .put(uri, headers: headers, body: encoded)
-              .timeout(_timeout);
-          break;
-        case 'DELETE':
-          res = await http.delete(uri, headers: headers).timeout(_timeout);
-          break;
-        default:
-          res = await http.get(uri, headers: headers).timeout(_timeout);
+      final response = await _client
+          .post(
+            Uri.parse('$_baseUrl/operator/login'),
+            headers: const {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+            },
+            body: jsonEncode({
+              'username': username.trim(),
+              'password': password.trim(),
+            }),
+          )
+          .timeout(const Duration(seconds: 6));
+
+      if (response.statusCode == 400 && response.body.isEmpty) {
+        return OperatorLoginAttempt.offline();
       }
 
-      dynamic json;
-      try {
-        json = jsonDecode(res.body);
-      } catch (_) {
-        return ApiResult.failure(
-          'Respons server bukan JSON (HTTP ${res.statusCode}). Cek laravel.log.',
+      final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+
+      if (response.statusCode == 200 && decoded['success'] == true) {
+        final data = decoded['data'] as Map<String, dynamic>;
+        final op = OperatorModel.fromJson(data);
+        _authToken = op.token;
+        return OperatorLoginAttempt.authenticated(op);
+      }
+
+      if (response.statusCode == 401 || response.statusCode == 422) {
+        return OperatorLoginAttempt.rejected(
+          (decoded['message'] as String?) ?? 'Username atau password salah.',
         );
       }
 
-      if (res.statusCode == 401) {
-        return const ApiResult.failure('Sesi berakhir. Silakan login ulang.');
-      }
-      if (res.statusCode >= 200 &&
-          res.statusCode < 300 &&
-          json is Map &&
-          json['success'] == true) {
-        return ApiResult.success(json['data']);
-      }
-      return ApiResult.failure(_extractMessage(json, res.statusCode));
-    } on SocketException {
-      return ApiResult.failure(
-          'Tidak dapat terhubung ke server (${AppConstants.baseUrl}).');
-    } on TimeoutException {
-      return const ApiResult.failure('Koneksi timeout. Coba lagi.');
-    } catch (e) {
-      return ApiResult.failure('Terjadi kesalahan: $e');
+      return OperatorLoginAttempt.offline();
+    } catch (_) {
+      return OperatorLoginAttempt.offline();
     }
   }
 
-  String _extractMessage(dynamic json, int status) {
-    if (json is Map) {
-      final errors = json['errors'];
+  Future<void> logout() async {
+    if (!hasToken) return;
+    final currentHeaders = _authHeaders;
+    _authToken = null;
+    try {
+      await _client
+          .post(
+            Uri.parse('$_baseUrl/operator/logout'),
+            headers: currentHeaders,
+          )
+          .timeout(const Duration(seconds: 4));
+    } catch (_) {}
+  }
+
+  Future<List<CategoryModel>?> fetchCategories() async {
+    if (!hasToken) return null;
+    try {
+      final response = await _client
+          .get(
+            Uri.parse('$_baseUrl/operator/categories'),
+            headers: _authHeaders,
+          )
+          .timeout(const Duration(seconds: 6));
+      if (response.statusCode != 200) return null;
+      final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+      if (decoded['success'] != true) return null;
+      final list = (decoded['data'] as List<dynamic>?) ?? const [];
+      return list
+          .whereType<Map<String, dynamic>>()
+          .map(CategoryModel.fromJson)
+          .toList();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<ApiResult<List<CategoryModel>>> syncCategoriesResult(
+    List<CategoryModel> categories,
+    Set<int> serverIds,
+  ) async {
+    if (!hasToken) {
+      return const ApiResult.failure('Sesi login operator tidak ditemukan.');
+    }
+    try {
+      final response = await _client
+          .put(
+            Uri.parse('$_baseUrl/operator/categories/sync'),
+            headers: _authHeaders,
+            body: jsonEncode({
+              'categories': [
+                for (int i = 0; i < categories.length; i++)
+                  {
+                    'id': serverIds.isEmpty ||
+                            serverIds.contains(categories[i].categoryId)
+                        ? categories[i].categoryId
+                        : null,
+                    'name': categories[i].name,
+                    'order': i,
+                  },
+              ],
+            }),
+          )
+          .timeout(const Duration(seconds: 8));
+
+      final decoded = _tryDecode(response.body);
+      if (response.statusCode == 200 && decoded?['success'] == true) {
+        final list = (decoded!['data'] as List<dynamic>?) ?? const [];
+        return ApiResult.success(
+          list
+              .whereType<Map<String, dynamic>>()
+              .map(CategoryModel.fromJson)
+              .toList(),
+        );
+      }
+
+      return ApiResult.failure(
+        _extractError(decoded, response.statusCode),
+      );
+    } catch (_) {
+      return const ApiResult.failure(
+        'Tidak dapat terhubung ke server Laravel.',
+      );
+    }
+  }
+
+  Future<List<CategoryModel>?> syncCategories(
+    List<CategoryModel> categories, [
+    Set<int> serverIds = const {},
+  ]) async {
+    final result = await syncCategoriesResult(categories, serverIds);
+    return result.data;
+  }
+
+  Future<List<MenuModel>?> fetchMenus() async {
+    if (!hasToken) return null;
+    try {
+      final response = await _client
+          .get(
+            Uri.parse('$_baseUrl/operator/menus'),
+            headers: _authHeaders,
+          )
+          .timeout(const Duration(seconds: 6));
+      if (response.statusCode != 200) return null;
+      final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+      if (decoded['success'] != true) return null;
+      final list = (decoded['data'] as List<dynamic>?) ?? const [];
+      return list
+          .whereType<Map<String, dynamic>>()
+          .map(MenuModel.fromJson)
+          .toList();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<ApiResult<MenuModel>> createMenuResult(MenuModel menu) async {
+    if (!hasToken) {
+      return const ApiResult.failure('Sesi login operator tidak ditemukan.');
+    }
+    try {
+      final response = await _client
+          .post(
+            Uri.parse('$_baseUrl/operator/menus'),
+            headers: _authHeaders,
+            body: jsonEncode(_menuPayload(menu)),
+          )
+          .timeout(const Duration(seconds: 8));
+
+      final decoded = _tryDecode(response.body);
+      if ((response.statusCode == 200 || response.statusCode == 201) &&
+          decoded?['success'] == true) {
+        return ApiResult.success(
+          MenuModel.fromJson(decoded!['data'] as Map<String, dynamic>),
+        );
+      }
+
+      return ApiResult.failure(_extractError(decoded, response.statusCode));
+    } catch (_) {
+      return const ApiResult.failure(
+        'Tidak dapat terhubung ke server Laravel.',
+      );
+    }
+  }
+
+  Future<MenuModel?> createMenu(MenuModel menu) async {
+    final r = await createMenuResult(menu);
+    return r.data;
+  }
+
+  Future<ApiResult<MenuModel>> updateMenuResult(MenuModel menu) async {
+    if (!hasToken) {
+      return const ApiResult.failure('Sesi login operator tidak ditemukan.');
+    }
+    try {
+      final response = await _client
+          .put(
+            Uri.parse('$_baseUrl/operator/menus/${menu.menuId}'),
+            headers: _authHeaders,
+            body: jsonEncode(_menuPayload(menu)),
+          )
+          .timeout(const Duration(seconds: 8));
+
+      final decoded = _tryDecode(response.body);
+      if (response.statusCode == 200 && decoded?['success'] == true) {
+        return ApiResult.success(
+          MenuModel.fromJson(decoded!['data'] as Map<String, dynamic>),
+        );
+      }
+
+      return ApiResult.failure(_extractError(decoded, response.statusCode));
+    } catch (_) {
+      return const ApiResult.failure(
+        'Tidak dapat terhubung ke server Laravel.',
+      );
+    }
+  }
+
+  Future<MenuModel?> updateMenu(MenuModel menu) async {
+    final r = await updateMenuResult(menu);
+    return r.data;
+  }
+
+  Future<ApiResult<void>> deleteMenuResult(int id) async {
+    if (!hasToken) {
+      return const ApiResult.failure('Sesi login operator tidak ditemukan.');
+    }
+    try {
+      final response = await _client
+          .delete(
+            Uri.parse('$_baseUrl/operator/menus/$id'),
+            headers: _authHeaders,
+          )
+          .timeout(const Duration(seconds: 8));
+
+      if (response.statusCode == 200) {
+        return const ApiResult.success(null);
+      }
+
+      final decoded = _tryDecode(response.body);
+      return ApiResult.failure(_extractError(decoded, response.statusCode));
+    } catch (_) {
+      return const ApiResult.failure(
+        'Tidak dapat terhubung ke server Laravel.',
+      );
+    }
+  }
+
+  Future<bool> deleteMenu(int id) async {
+    final r = await deleteMenuResult(id);
+    return r.ok;
+  }
+
+  Future<MenuModel?> restockMenu(int id, int qtyAdded, String note) async {
+    if (!hasToken) return null;
+    try {
+      final response = await _client
+          .post(
+            Uri.parse('$_baseUrl/operator/menus/$id/restock'),
+            headers: _authHeaders,
+            body: jsonEncode({
+              'qty_added': qtyAdded,
+              'note': note,
+            }),
+          )
+          .timeout(const Duration(seconds: 8));
+      if (response.statusCode != 200) return null;
+      final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+      if (decoded['success'] != true) return null;
+      return MenuModel.fromJson(decoded['data'] as Map<String, dynamic>);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<List<RestockLogModel>?> fetchRestockLogs() async {
+    if (!hasToken) return null;
+    try {
+      final response = await _client
+          .get(
+            Uri.parse('$_baseUrl/operator/restock-logs'),
+            headers: _authHeaders,
+          )
+          .timeout(const Duration(seconds: 6));
+      if (response.statusCode != 200) return null;
+      final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+      if (decoded['success'] != true) return null;
+      final list = (decoded['data'] as List<dynamic>?) ?? const [];
+      return list
+          .whereType<Map<String, dynamic>>()
+          .map(RestockLogModel.fromJson)
+          .toList();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<List<OrderModel>?> fetchOrders() async {
+    if (!hasToken) return null;
+    try {
+      final response = await _client
+          .get(
+            Uri.parse('$_baseUrl/operator/orders'),
+            headers: _authHeaders,
+          )
+          .timeout(const Duration(seconds: 6));
+      if (response.statusCode != 200) return null;
+      final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+      if (decoded['success'] != true) return null;
+      final list = (decoded['data'] as List<dynamic>?) ?? const [];
+      return list
+          .whereType<Map<String, dynamic>>()
+          .map(OrderModel.fromJson)
+          .toList();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<SalesReportData?> fetchSalesReport(SalesPeriod period) async {
+    if (!hasToken) return null;
+    final periodKey = switch (period) {
+      SalesPeriod.daily => 'daily',
+      SalesPeriod.weekly => 'weekly',
+      SalesPeriod.monthly => 'monthly',
+    };
+    try {
+      final response = await _client
+          .get(
+            Uri.parse('$_baseUrl/operator/reports/sales?period=$periodKey'),
+            headers: _authHeaders,
+          )
+          .timeout(const Duration(seconds: 6));
+      if (response.statusCode != 200) return null;
+      final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+      if (decoded['success'] != true) return null;
+      return SalesReportData.fromJson(
+        decoded['data'] as Map<String, dynamic>,
+        period,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Map<String, dynamic> _menuPayload(MenuModel menu) => {
+        'category_id': menu.categoryId,
+        'name': menu.name,
+        'description': menu.description,
+        'characteristic': menu.characteristic,
+        'price': menu.price.round(),
+        'spiciness': menu.spiciness,
+        'image_url': menu.imageUrl,
+        'stock': menu.stock.clamp(0, 100),
+        'max_slot': menu.slotCapacity.clamp(1, 100),
+        'min_stock_threshold': menu.minStock,
+        'is_active': menu.isActive,
+      };
+
+  Map<String, dynamic>? _tryDecode(String raw) {
+    try {
+      final parsed = jsonDecode(raw);
+      return parsed is Map<String, dynamic> ? parsed : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  String _extractError(Map<String, dynamic>? decoded, int statusCode) {
+    if (decoded != null) {
+      final errors = decoded['errors'];
       if (errors is Map && errors.isNotEmpty) {
         final first = errors.values.first;
         if (first is List && first.isNotEmpty) return first.first.toString();
       }
-      if (json['message'] is String) return json['message'] as String;
+      if (decoded['message'] is String &&
+          (decoded['message'] as String).isNotEmpty) {
+        return decoded['message'] as String;
+      }
     }
-    return 'Permintaan gagal (HTTP $status).';
+    return 'Permintaan gagal ($statusCode).';
   }
 }

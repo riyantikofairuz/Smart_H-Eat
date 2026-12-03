@@ -107,6 +107,8 @@ class MenuModel {
     final parsedCategoryId = (json['category_id'] ?? json['categoryId']) as int? ?? 0;
     final parsedPrice = json['price'] as num? ?? 0;
 
+    final rawGroups = (json['variation_groups'] as List<dynamic>?) ?? const [];
+
     return MenuModel(
       menuId: parsedId,
       categoryId: parsedCategoryId,
@@ -121,6 +123,10 @@ class MenuModel {
       slotCapacity: (json['max_slot'] ?? json['slot_capacity']) as int? ?? 10,
       minStock: (json['min_stock_threshold'] ?? json['min_stock']) as int? ?? 2,
       isActive: json['is_active'] == null ? true : (json['is_active'] as bool),
+      variationGroups: rawGroups
+          .whereType<Map<String, dynamic>>()
+          .map(MenuVariationGroup.fromJson)
+          .toList(),
     );
   }
 

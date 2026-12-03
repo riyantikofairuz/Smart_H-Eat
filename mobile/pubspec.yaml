@@ -13,6 +13,7 @@ dependencies:
   http: ^1.6.0
   intl: ^0.20.3
   video_player: ^2.14.1
+  qr_flutter: ^4.1.0
 
 dev_dependencies:
   flutter_test:

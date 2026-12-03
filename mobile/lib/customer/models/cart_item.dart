@@ -1,38 +1,40 @@
 import 'topping_item.dart';
 
-/// Model untuk satu item di dalam keranjang belanja.
-/// Menyimpan produk beserta seluruh kustomisasi yang dipilih pengguna.
 class CartItem {
   final String productId;
+  final int? menuId;
   final String productName;
   final String productImagePath;
-  final int basePrice; // harga dasar produk (integer, tanpa topping)
-  final int quantity; // jumlah porsi
-  final String spiceLevel; // 'Tidak pedas' | 'Sedang' | 'Pedas'
+  final int basePrice;
+  final int spiceExtraPrice;
+  final int quantity;
+  final String spiceLevel;
   final List<ToppingItem> selectedToppings;
+  final List<int> variationOptionIds;
+  final int? maxStock;
 
   const CartItem({
     required this.productId,
+    this.menuId,
     required this.productName,
     required this.productImagePath,
     required this.basePrice,
+    this.spiceExtraPrice = 0,
     required this.quantity,
     required this.spiceLevel,
     required this.selectedToppings,
+    this.variationOptionIds = const [],
+    this.maxStock,
   });
 
-  /// Total harga topping per porsi.
   int get toppingPricePerServing {
     return selectedToppings.fold(0, (sum, t) => sum + t.price);
   }
 
-  /// Harga per porsi (dasar + topping).
-  int get pricePerServing => basePrice + toppingPricePerServing;
+  int get pricePerServing => basePrice + spiceExtraPrice + toppingPricePerServing;
 
-  /// Total harga item ini (pricePerServing × quantity).
   int get totalPrice => pricePerServing * quantity;
 
-  /// Format total harga ke string Rupiah.
   String get formattedTotalPrice {
     final val = totalPrice.toString();
     final buffer = StringBuffer();
@@ -45,32 +47,34 @@ class CartItem {
     return 'Rp ${buffer.toString().split('').reversed.join('')}';
   }
 
-  /// Membuat salinan item dengan nilai berbeda.
   CartItem copyWith({
     String? productId,
+    int? menuId,
     String? productName,
     String? productImagePath,
     int? basePrice,
+    int? spiceExtraPrice,
     int? quantity,
     String? spiceLevel,
     List<ToppingItem>? selectedToppings,
+    List<int>? variationOptionIds,
+    int? maxStock,
   }) {
     return CartItem(
       productId: productId ?? this.productId,
+      menuId: menuId ?? this.menuId,
       productName: productName ?? this.productName,
       productImagePath: productImagePath ?? this.productImagePath,
       basePrice: basePrice ?? this.basePrice,
+      spiceExtraPrice: spiceExtraPrice ?? this.spiceExtraPrice,
       quantity: quantity ?? this.quantity,
       spiceLevel: spiceLevel ?? this.spiceLevel,
       selectedToppings: selectedToppings ?? this.selectedToppings,
+      variationOptionIds: variationOptionIds ?? this.variationOptionIds,
+      maxStock: maxStock ?? this.maxStock,
     );
   }
 
-  /// Memeriksa apakah konfigurasi item ini identik dengan [other].
-  /// Dua item dianggap identik jika memiliki:
-  /// - productId yang sama
-  /// - spiceLevel yang sama
-  /// - Himpunan topping yang sama (tanpa mempermasalahkan urutan pemilihan)
   bool isIdenticalConfiguration(CartItem other) {
     if (productId != other.productId) return false;
     if (spiceLevel != other.spiceLevel) return false;

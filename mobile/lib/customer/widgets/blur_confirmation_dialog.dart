@@ -23,8 +23,10 @@ Future<T?> showBlurModal<T>({
     transitionDuration: const Duration(milliseconds: 220),
     pageBuilder: (dialogContext, animation, secondaryAnimation) {
       final screenWidth = MediaQuery.of(dialogContext).size.width;
-      // Width around 80% of tablet screen (max 560px for comfortable reading)
-      final dialogWidth = min(screenWidth * 0.82, 540.0);
+      final maxAvailable = max(0.0, screenWidth - 48.0);
+      final targetWidth = screenWidth < 600 ? maxAvailable : screenWidth * 0.82;
+      final dialogWidth = min(targetWidth, min(540.0, maxAvailable));
+      final safeMinWidth = min(300.0, dialogWidth);
 
       return PopScope(
         canPop: false,
@@ -48,7 +50,7 @@ Future<T?> showBlurModal<T>({
                 child: ConstrainedBox(
                   constraints: BoxConstraints(
                     maxWidth: dialogWidth,
-                    minWidth: 300,
+                    minWidth: safeMinWidth,
                   ),
                   child: child,
                 ),

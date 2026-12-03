@@ -36,6 +36,9 @@ class _SalesReportViewState extends State<SalesReportView> {
     super.initState();
     _selectedPeriod = widget.initialPeriod;
     _service.addListener(_onServiceUpdate);
+    if (_service.isApiConnected) {
+      _service.refreshFromServer();
+    }
   }
 
   @override
@@ -187,8 +190,12 @@ class _SalesReportViewState extends State<SalesReportView> {
         child: Column(
           children: [
             Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+              child: RefreshIndicator(
+                onRefresh: _service.refreshFromServer,
+                color: AppColors.primary,
+                child: SingleChildScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -559,6 +566,7 @@ class _SalesReportViewState extends State<SalesReportView> {
                     const SizedBox(height: 16),
                   ],
                 ),
+              ),
               ),
             ),
 
