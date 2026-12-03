@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\CatalogController;
 use App\Http\Controllers\Api\DeviceCommandController;
 use App\Http\Controllers\Api\MidtransWebhookController;
 use App\Http\Controllers\Api\Operator\OperatorAuthController;
@@ -25,6 +26,9 @@ Route::middleware('auth:sanctum')->group(function () {
 });
 
 Route::prefix('v1')->group(function () {
+    Route::get('/promotions', [CatalogController::class, 'promotions']);
+    Route::get('/catalog', [CatalogController::class, 'catalog']);
+
     Route::post('/webhooks/midtrans', [MidtransWebhookController::class, 'handle']);
 
     Route::get('/device/commands/pending', [DeviceCommandController::class, 'pending']);
