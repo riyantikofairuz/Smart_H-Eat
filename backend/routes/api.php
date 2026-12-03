@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\DeviceCommandController;
 use App\Http\Controllers\Api\MidtransWebhookController;
 use App\Http\Controllers\Api\Operator\OperatorAuthController;
 use App\Http\Controllers\Api\Operator\OperatorCatalogController;
+use App\Http\Controllers\Api\Operator\OperatorReportController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -46,6 +47,8 @@ Route::prefix('v1')->group(function () {
             Route::post('/menus/{id}/restock', [OperatorCatalogController::class, 'restockMenu']);
 
             Route::get('/restock-logs', [OperatorCatalogController::class, 'restockLogs']);
+            Route::get('/orders', [OperatorReportController::class, 'orders']);
+            Route::get('/reports/sales', [OperatorReportController::class, 'salesReport']);
         });
     });
 });
