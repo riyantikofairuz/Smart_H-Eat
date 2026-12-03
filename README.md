@@ -1,5 +1,5 @@
 <p align="center">
-  <img src=".github/assets/Banner%20Smart%20Heat.png" alt="Smart H-EAT Banner" width="650" />
+  <img src=".github/assets/SmartHeat.gif" alt="Smart H-EAT Banner" width="650" />
 </p>
 
 # H-EAT: Smart Heat Vending Machine
