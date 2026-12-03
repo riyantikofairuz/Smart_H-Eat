@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import '../models/category_model.dart';
 import '../models/menu_model.dart';
@@ -15,37 +17,80 @@ class OperatorService extends ChangeNotifier {
     _initializeSeedData();
   }
 
-  // Operator Auth (F014)
   OperatorModel? _currentOperator = const OperatorModel(
     operatorId: 1,
     name: 'Pak Kemas',
     username: 'kemas',
-    password: 'password',
+    password: 'password123',
     role: 'Operator Lapangan & Mesin',
   );
 
-  bool _isLoggedIn = false; // Default false to start at Operator Login screen
+  bool _isLoggedIn = false;
+  bool _isApiConnected = false;
+  String? authToken;
+  Set<int> _serverCategoryIds = {};
+  String? lastLoadError;
+  final Map<SalesPeriod, SalesReportData> _liveReports = {};
 
   OperatorModel? get currentOperator => _currentOperator;
   bool get isLoggedIn => _isLoggedIn;
+  bool get isApiConnected => _isApiConnected;
 
   Future<bool> login(String username, String password) async {
-    final cleanUsername = username.trim().toLowerCase();
+    final cleanUsername = username.trim();
     final cleanPassword = password.trim();
 
-    // Check against authorized credentials
-    final validUsernames = ['kemas', 'operator', 'admin', 'operator@smartheat.id'];
-    final validPasswords = ['password', '123456', 'operator123', 'admin123', 'admin', '123', '1'];
+    final attempt =
+        await OperatorApiService.instance.login(cleanUsername, cleanPassword);
 
-    if (validUsernames.contains(cleanUsername) && (validPasswords.contains(cleanPassword) || cleanUsername == 'admin')) {
+    if (attempt.outcome == OperatorLoginOutcome.authenticated &&
+        attempt.operator != null) {
+      _currentOperator = attempt.operator;
+      authToken = attempt.operator!.token;
+      _isLoggedIn = true;
+      _isApiConnected = true;
+      await refreshFromServer();
+      notifyListeners();
+      return true;
+    }
+
+    if (attempt.outcome == OperatorLoginOutcome.rejected) {
+      return false;
+    }
+
+    final lowerUsername = cleanUsername.toLowerCase();
+    final validUsernames = [
+      'kemas',
+      'operator',
+      'admin',
+      'operator@smartheat.id',
+    ];
+    final validPasswords = [
+      'password123',
+      'password',
+      '123456',
+      'operator123',
+      'admin123',
+      'admin',
+      '123',
+      '1',
+    ];
+
+    if (validUsernames.contains(lowerUsername) &&
+        (validPasswords.contains(cleanPassword) || lowerUsername == 'admin')) {
       _currentOperator = OperatorModel(
-        operatorId: cleanUsername == 'admin' ? 99 : 1,
-        name: cleanUsername == 'admin' ? 'Administrator' : (cleanUsername == 'kemas' ? 'Pak Kemas' : 'Operator Smart H-EAT'),
-        username: cleanUsername,
+        operatorId: lowerUsername == 'admin' ? 99 : 1,
+        name: lowerUsername == 'admin'
+            ? 'Administrator'
+            : (lowerUsername == 'kemas'
+                ? 'Pak Kemas'
+                : 'Operator Smart H-EAT'),
+        username: lowerUsername,
         password: cleanPassword,
-        role: cleanUsername == 'admin' ? 'Administrator' : 'Operator Lapangan',
+        role: lowerUsername == 'admin' ? 'Administrator' : 'Operator Lapangan',
       );
       _isLoggedIn = true;
+      _isApiConnected = false;
       notifyListeners();
       return true;
     }
@@ -53,20 +98,29 @@ class OperatorService extends ChangeNotifier {
     return false;
   }
 
-  String? authToken;
   void loginFromApi(OperatorModel operator) {
-      _currentOperator = operator;
-      authToken = operator.token;
-      _isLoggedIn = true;
-      notifyListeners();
-      loadFromApi(); // ambil kategori & menu asli dari database
+    _currentOperator = operator;
+    authToken = operator.token;
+    OperatorApiService.instance.setToken(authToken);
+    _isLoggedIn = true;
+    _isApiConnected = authToken != null && authToken!.isNotEmpty;
+    notifyListeners();
+    if (_isApiConnected) {
+      unawaited(refreshFromServer());
     }
+  }
+
   void logout() {
+    if (_isApiConnected) {
+      unawaited(OperatorApiService.instance.logout());
+    }
+    authToken = null;
     _isLoggedIn = false;
+    _isApiConnected = false;
+    _liveReports.clear();
     notifyListeners();
   }
 
-  // Categories (F016 - 5 Kategori Mie Tarempa)
   final List<CategoryModel> _categories = [
     CategoryModel(categoryId: 1, name: 'Mie Tarempa Kering', order: 0),
     CategoryModel(categoryId: 2, name: 'Mie Tarempa Basah', order: 1),
@@ -77,70 +131,108 @@ class OperatorService extends ChangeNotifier {
 
   List<CategoryModel> get categories => List.unmodifiable(_categories);
 
-  // ===== Sinkronisasi dengan backend Laravel =====
-  late final OperatorApiService _api = OperatorApiService(() => authToken);
-  Set<int> _serverCategoryIds = {};
-  String? lastLoadError;
+  Future<void> refreshFromServer() async {
+    if (!_isApiConnected || !OperatorApiService.instance.hasToken) return;
 
-  /// Ganti data dummy dengan kategori & menu dari database.
-  Future<String?> loadFromApi() async {
-    final cats = await _api.fetchCategories();
-    if (!cats.ok) {
-      lastLoadError = cats.error;
-      notifyListeners();
-      return cats.error;
+    final api = OperatorApiService.instance;
+    final results = await Future.wait([
+      api.fetchCategories(),
+      api.fetchMenus(),
+      api.fetchRestockLogs(),
+      api.fetchOrders(),
+      api.fetchSalesReport(SalesPeriod.daily),
+      api.fetchSalesReport(SalesPeriod.weekly),
+      api.fetchSalesReport(SalesPeriod.monthly),
+    ]);
+
+    final remoteCategories = results[0] as List<CategoryModel>?;
+    final remoteMenus = results[1] as List<MenuModel>?;
+    final remoteLogs = results[2] as List<RestockLogModel>?;
+    final remoteOrders = results[3] as List<OrderModel>?;
+    final daily = results[4] as SalesReportData?;
+    final weekly = results[5] as SalesReportData?;
+    final monthly = results[6] as SalesReportData?;
+
+    if (remoteCategories != null) {
+      _categories
+        ..clear()
+        ..addAll(remoteCategories);
+      _serverCategoryIds = remoteCategories.map((c) => c.categoryId).toSet();
     }
-    final menus = await _api.fetchMenus();
-    if (!menus.ok) {
-      lastLoadError = menus.error;
-      notifyListeners();
-      return menus.error;
+    if (remoteMenus != null) {
+      _menus
+        ..clear()
+        ..addAll(remoteMenus);
     }
+    if (remoteLogs != null) {
+      _restockLogs
+        ..clear()
+        ..addAll(remoteLogs);
+    }
+    if (remoteOrders != null) {
+      _orders
+        ..clear()
+        ..addAll(remoteOrders);
+    }
+    if (daily != null) _liveReports[SalesPeriod.daily] = daily;
+    if (weekly != null) _liveReports[SalesPeriod.weekly] = weekly;
+    if (monthly != null) _liveReports[SalesPeriod.monthly] = monthly;
+
     lastLoadError = null;
-    _categories
-      ..clear()
-      ..addAll(cats.data!);
-    _serverCategoryIds = cats.data!.map((c) => c.categoryId).toSet();
-    _menus
-      ..clear()
-      ..addAll(menus.data!);
     notifyListeners();
+  }
+
+  Future<String?> loadFromApi() async {
+    if (!_isApiConnected || !OperatorApiService.instance.hasToken) {
+      return null;
+    }
+    await refreshFromServer();
     return null;
   }
 
-  /// Mengembalikan pesan error, atau null jika berhasil.
   Future<String?> addMenuRemote(MenuModel menu) async {
-    final r = await _api.createMenu(menu);
+    if (!_isApiConnected || !OperatorApiService.instance.hasToken) {
+      addMenu(menu);
+      return null;
+    }
+    final r = await OperatorApiService.instance.createMenuResult(menu);
     if (!r.ok) return r.error;
-    _menus.add(r.data!);
-    notifyListeners();
+    await refreshFromServer();
     return null;
   }
 
   Future<String?> updateMenuRemote(MenuModel menu) async {
-    final r = await _api.updateMenu(menu);
-    if (!r.ok) return r.error;
-    final index = _menus.indexWhere((m) => m.menuId == menu.menuId);
-    if (index != -1) {
-      _menus[index] =
-          r.data!.copyWith(variationGroups: _menus[index].variationGroups);
+    if (!_isApiConnected || !OperatorApiService.instance.hasToken) {
+      updateMenu(menu);
+      return null;
     }
-    notifyListeners();
+    final r = await OperatorApiService.instance.updateMenuResult(menu);
+    if (!r.ok) return r.error;
+    await refreshFromServer();
     return null;
   }
 
   Future<String?> deleteMenuRemote(int id) async {
-    final r = await _api.deleteMenu(id);
+    if (!_isApiConnected || !OperatorApiService.instance.hasToken) {
+      deleteMenu(id);
+      return null;
+    }
+    final r = await OperatorApiService.instance.deleteMenuResult(id);
     if (!r.ok) return r.error;
-    _menus.removeWhere((m) => m.menuId == id);
-    notifyListeners();
+    await refreshFromServer();
     return null;
   }
 
   Future<String?> saveCategoriesRemote(List<CategoryModel> list) async {
-    final r = await _api.syncCategories(list, _serverCategoryIds);
+    if (!_isApiConnected || !OperatorApiService.instance.hasToken) {
+      saveCategories(list);
+      return null;
+    }
+    final r = await OperatorApiService.instance
+        .syncCategoriesResult(list, _serverCategoryIds);
     if (!r.ok) return r.error;
-    return loadFromApi(); // muat ulang agar id kategori baru ikut
+    await refreshFromServer();
+    return null;
   }
 
   void addCategory(String name) {
@@ -154,6 +246,9 @@ class OperatorService extends ChangeNotifier {
       order: _categories.length,
     ));
     notifyListeners();
+    if (_isApiConnected) {
+      unawaited(saveCategoriesRemote(List<CategoryModel>.from(_categories)));
+    }
   }
 
   void updateCategory(int id, String newName) {
@@ -161,12 +256,18 @@ class OperatorService extends ChangeNotifier {
     if (index != -1 && newName.trim().isNotEmpty) {
       _categories[index].name = newName.trim();
       notifyListeners();
+      if (_isApiConnected) {
+        unawaited(saveCategoriesRemote(List<CategoryModel>.from(_categories)));
+      }
     }
   }
 
   void deleteCategory(int id) {
     _categories.removeWhere((c) => c.categoryId == id);
     notifyListeners();
+    if (_isApiConnected) {
+      unawaited(saveCategoriesRemote(List<CategoryModel>.from(_categories)));
+    }
   }
 
   void reorderCategories(int oldIndex, int newIndex) {
@@ -187,6 +288,9 @@ class OperatorService extends ChangeNotifier {
       _categories.add(updatedCategories[i].copyWith(order: i));
     }
     notifyListeners();
+    if (_isApiConnected) {
+      unawaited(saveCategoriesRemote(List<CategoryModel>.from(_categories)));
+    }
   }
 
   // Menus (F016 & F018)
@@ -365,9 +469,20 @@ class OperatorService extends ChangeNotifier {
       );
 
       notifyListeners();
+      if (_isApiConnected) {
+        unawaited(_restockMenuRemote(id, newStock - stockBefore, note));
+      }
       return true;
     }
     return false;
+  }
+
+  Future<void> _restockMenuRemote(int id, int qtyAdded, String note) async {
+    final updated =
+        await OperatorApiService.instance.restockMenu(id, qtyAdded, note);
+    if (updated != null) {
+      await refreshFromServer();
+    }
   }
 
   // Live Orders Monitoring (F015)
@@ -490,8 +605,11 @@ class OperatorService extends ChangeNotifier {
     notifyListeners();
   }
 
-  // Reports (F022)
   SalesReportData getSalesReport(SalesPeriod period) {
+    if (_isApiConnected && _liveReports.containsKey(period)) {
+      return _liveReports[period]!;
+    }
+
     switch (period) {
       case SalesPeriod.daily:
         return SalesReportData(
