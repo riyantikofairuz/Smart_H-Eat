@@ -26,6 +26,9 @@ class _OperatorDashboardViewState extends State<OperatorDashboardView> {
   void initState() {
     super.initState();
     _service.addListener(_onServiceUpdate);
+    if (_service.isApiConnected) {
+      _service.refreshFromServer();
+    }
   }
 
   @override
@@ -196,7 +199,15 @@ class _OperatorDashboardViewState extends State<OperatorDashboardView> {
     final dailyReport = _service.getSalesReport(SalesPeriod.daily);
     final operatorName = _service.currentOperator?.name ?? 'Pak Kemas';
     final lowStockItems = _service.menus.where((m) => m.stock <= m.minStock).toList();
-    final lowStockCount = lowStockItems.isNotEmpty ? lowStockItems.length : 3;
+    final lowStockCount = _service.isApiConnected
+        ? lowStockItems.length
+        : (lowStockItems.isNotEmpty ? lowStockItems.length : 3);
+    final displayedPortions = (_service.isApiConnected || dailyReport.totalPortions > 0)
+        ? dailyReport.totalPortions
+        : 70;
+    final achievementRatio = (displayedPortions / 100.0).clamp(0.0, 1.0);
+    final achievementPct = (achievementRatio * 100).round();
+    final remainingTarget = (100 - displayedPortions).clamp(0, 100);
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -204,8 +215,12 @@ class _OperatorDashboardViewState extends State<OperatorDashboardView> {
         child: Column(
           children: [
             Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+              child: RefreshIndicator(
+                onRefresh: _service.refreshFromServer,
+                color: AppColors.primary,
+                child: SingleChildScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -690,9 +705,7 @@ class _OperatorDashboardViewState extends State<OperatorDashboardView> {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            dailyReport.totalPortions > 0
-                                ? '${dailyReport.totalPortions} Porsi'
-                                : '70 Porsi',
+                            '$displayedPortions Porsi',
                             style: const TextStyle(
                               fontSize: 22,
                               fontWeight: FontWeight.w800,
@@ -700,7 +713,6 @@ class _OperatorDashboardViewState extends State<OperatorDashboardView> {
                             ),
                           ),
                           const SizedBox(height: 12),
-                          // Progress Bar (70% fill)
                           ClipRRect(
                             borderRadius: BorderRadius.circular(4),
                             child: Stack(
@@ -711,7 +723,7 @@ class _OperatorDashboardViewState extends State<OperatorDashboardView> {
                                   color: const Color(0xFFE2E8F0),
                                 ),
                                 FractionallySizedBox(
-                                  widthFactor: 0.70,
+                                  widthFactor: achievementRatio,
                                   child: Container(
                                     height: 7,
                                     decoration: BoxDecoration(
@@ -726,18 +738,18 @@ class _OperatorDashboardViewState extends State<OperatorDashboardView> {
                           const SizedBox(height: 6),
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: const [
+                            children: [
                               Text(
-                                'Pencapaian 70%',
-                                style: TextStyle(
+                                'Pencapaian $achievementPct%',
+                                style: const TextStyle(
                                   fontSize: 11,
                                   color: Color(0xFF64748B),
                                   fontWeight: FontWeight.w500,
                                 ),
                               ),
                               Text(
-                                'Sisa 30 Porsi',
-                                style: TextStyle(
+                                'Sisa $remainingTarget Porsi',
+                                style: const TextStyle(
                                   fontSize: 11,
                                   color: Color(0xFF64748B),
                                   fontWeight: FontWeight.w500,
@@ -847,6 +859,7 @@ class _OperatorDashboardViewState extends State<OperatorDashboardView> {
                     ),
                   ],
                 ),
+              ),
               ),
             ),
 

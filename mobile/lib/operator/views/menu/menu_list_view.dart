@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../constants/app_colors.dart';
 import '../../../shared/constants/menu_image_helper.dart';
 import '../../models/menu_model.dart';
@@ -26,7 +27,8 @@ class MenuListView extends StatefulWidget {
   State<MenuListView> createState() => _MenuListViewState();
 }
 
-class _MenuListViewState extends State<MenuListView> with SingleTickerProviderStateMixin {
+class _MenuListViewState extends State<MenuListView>
+    with SingleTickerProviderStateMixin {
   final OperatorService _service = OperatorService();
   int _selectedCategoryId = 0; // 0 = Semua
 
@@ -91,17 +93,27 @@ class _MenuListViewState extends State<MenuListView> with SingleTickerProviderSt
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text('Hapus Menu', style: TextStyle(fontWeight: FontWeight.bold)),
-        content: Text('Apakah Anda yakin ingin menghapus "${menu.name}" dari mesin vending?'),
+        title: const Text(
+          'Hapus Menu',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
+        content: Text(
+          'Apakah Anda yakin ingin menghapus "${menu.name}" dari mesin vending?',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Batal', style: TextStyle(color: AppColors.textSecondary)),
+            child: const Text(
+              'Batal',
+              style: TextStyle(color: AppColors.textSecondary),
+            ),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.deleteRed,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
             ),
             onPressed: () async {
               Navigator.pop(ctx);
@@ -109,7 +121,9 @@ class _MenuListViewState extends State<MenuListView> with SingleTickerProviderSt
               if (!mounted) return;
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
-                  content: Text(error ?? 'Menu "${menu.name}" berhasil dihapus'),
+                  content: Text(
+                    error ?? 'Menu "${menu.name}" berhasil dihapus',
+                  ),
                   backgroundColor: AppColors.deleteRed,
                 ),
               );
@@ -153,18 +167,21 @@ class _MenuListViewState extends State<MenuListView> with SingleTickerProviderSt
                           width: 30,
                           height: 30,
                           fit: BoxFit.contain,
-                          errorBuilder: (context, error, stackTrace) => Container(
-                            padding: const EdgeInsets.all(6),
-                            decoration: BoxDecoration(
-                              color: AppColors.primary.withValues(alpha: 0.12),
-                              shape: BoxShape.circle,
-                            ),
-                            child: const Icon(
-                              Icons.local_fire_department_rounded,
-                              color: AppColors.primary,
-                              size: 18,
-                            ),
-                          ),
+                          errorBuilder: (context, error, stackTrace) =>
+                              Container(
+                                padding: const EdgeInsets.all(6),
+                                decoration: BoxDecoration(
+                                  color: AppColors.primary.withValues(
+                                    alpha: 0.12,
+                                  ),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const Icon(
+                                  Icons.local_fire_department_rounded,
+                                  color: AppColors.primary,
+                                  size: 18,
+                                ),
+                              ),
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -182,7 +199,10 @@ class _MenuListViewState extends State<MenuListView> with SingleTickerProviderSt
                           ),
                           const SizedBox(height: 2),
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
                             decoration: BoxDecoration(
                               color: AppColors.operatorBadgeBg,
                               borderRadius: BorderRadius.circular(4),
@@ -228,16 +248,27 @@ class _MenuListViewState extends State<MenuListView> with SingleTickerProviderSt
 
                 // Menu items list
                 Expanded(
-                  child: filteredMenus.isEmpty
-                      ? _buildEmptyState()
-                      : ListView.separated(
-                          padding: const EdgeInsets.fromLTRB(20, 2, 20, 80),
-                          itemCount: filteredMenus.length,
-                          separatorBuilder: (_, _) => const SizedBox(height: 12),
-                          itemBuilder: (context, index) {
-                            return _buildMenuCard(filteredMenus[index]);
-                          },
-                        ),
+                  child: RefreshIndicator(
+                    onRefresh: _service.refreshFromServer,
+                    color: AppColors.primary,
+                    child: filteredMenus.isEmpty
+                        ? ListView(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            children: [
+                              SizedBox(height: 320, child: _buildEmptyState()),
+                            ],
+                          )
+                        : ListView.separated(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: const EdgeInsets.fromLTRB(20, 2, 20, 80),
+                            itemCount: filteredMenus.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(height: 12),
+                            itemBuilder: (context, index) {
+                              return _buildMenuCard(filteredMenus[index]);
+                            },
+                          ),
+                  ),
                 ),
 
                 // Bottom Navigation
@@ -261,9 +292,7 @@ class _MenuListViewState extends State<MenuListView> with SingleTickerProviderSt
                 key: const Key('speed_dial_barrier'),
                 behavior: HitTestBehavior.opaque,
                 onTap: _closeSpeedDial,
-                child: Container(
-                  color: Colors.black.withValues(alpha: 0.25),
-                ),
+                child: Container(color: Colors.black.withValues(alpha: 0.25)),
               ),
             ),
         ],
@@ -294,7 +323,8 @@ class _MenuListViewState extends State<MenuListView> with SingleTickerProviderSt
               const SizedBox(width: 8),
               _buildCategoryChipItem(
                 categoryId: cat.categoryId,
-                title: '${cat.name} (${allMenus.where((m) => m.categoryId == cat.categoryId).length})',
+                title:
+                    '${cat.name} (${allMenus.where((m) => m.categoryId == cat.categoryId).length})',
                 isSelected: _selectedCategoryId == cat.categoryId,
               ),
             ],
@@ -379,10 +409,7 @@ class _MenuListViewState extends State<MenuListView> with SingleTickerProviderSt
                 // Info: "Sisa saat ini: 6 porsi • Slot maks: 6"
                 RichText(
                   text: TextSpan(
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontFamily: 'Inter',
-                    ),
+                    style: const TextStyle(fontSize: 12, fontFamily: 'Inter'),
                     children: [
                       const TextSpan(
                         text: 'Sisa saat ini: ',
@@ -446,7 +473,10 @@ class _MenuListViewState extends State<MenuListView> with SingleTickerProviderSt
                       },
                       borderRadius: BorderRadius.circular(8),
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 6,
+                        ),
                         decoration: BoxDecoration(
                           color: Colors.white,
                           borderRadius: BorderRadius.circular(8),
@@ -488,7 +518,10 @@ class _MenuListViewState extends State<MenuListView> with SingleTickerProviderSt
                       },
                       borderRadius: BorderRadius.circular(8),
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 6,
+                        ),
                         decoration: BoxDecoration(
                           color: Colors.white,
                           borderRadius: BorderRadius.circular(8),
@@ -533,10 +566,7 @@ class _MenuListViewState extends State<MenuListView> with SingleTickerProviderSt
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: const Color(0xFFE2E8F0),
-                width: 1.0,
-              ),
+              border: Border.all(color: const Color(0xFFE2E8F0), width: 1.0),
             ),
             clipBehavior: Clip.antiAlias,
             child: _buildThumbnailImage(menu),
@@ -553,22 +583,14 @@ class _MenuListViewState extends State<MenuListView> with SingleTickerProviderSt
         assetPath,
         fit: BoxFit.cover,
         errorBuilder: (_, __, ___) => const Center(
-          child: Icon(
-            Icons.image_outlined,
-            size: 28,
-            color: Color(0xFF94A3B8),
-          ),
+          child: Icon(Icons.image_outlined, size: 28, color: Color(0xFF94A3B8)),
         ),
       );
     }
 
     // Default placeholder matching Gambar 3
     return const Center(
-      child: Icon(
-        Icons.image_outlined,
-        size: 28,
-        color: Color(0xFF94A3B8),
-      ),
+      child: Icon(Icons.image_outlined, size: 28, color: Color(0xFF94A3B8)),
     );
   }
 
@@ -758,13 +780,7 @@ class _MenuListViewState extends State<MenuListView> with SingleTickerProviderSt
                     ),
                   ],
                 ),
-                child: Center(
-                  child: Icon(
-                    icon,
-                    color: Colors.white,
-                    size: 22,
-                  ),
-                ),
+                child: Center(child: Icon(icon, color: Colors.white, size: 22)),
               ),
             ),
           ),
