@@ -2,7 +2,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../constants/app_colors.dart';
 import '../../services/operator_service.dart';
-import '../../services/auth_service.dart';
 
 class OperatorLoginView extends StatefulWidget {
   final VoidCallback onLoginSuccess;
@@ -18,7 +17,6 @@ class OperatorLoginView extends StatefulWidget {
 
 class _OperatorLoginViewState extends State<OperatorLoginView> {
   final OperatorService _service = OperatorService();
-  final ApiAuthService _api = ApiAuthService();
   final TextEditingController _usernameController = TextEditingController(text: 'kemas');
   final TextEditingController _passwordController = TextEditingController(text: 'password123');
 
@@ -52,8 +50,7 @@ class _OperatorLoginViewState extends State<OperatorLoginView> {
       _isLoading = true;
     });
 
-    // Kirim username & password ke Laravel: POST /api/operator/login
-    final result = await _api.login(username: username, password: password);
+    final success = await _service.login(username, password);
 
     if (!mounted) return;
 
@@ -61,12 +58,11 @@ class _OperatorLoginViewState extends State<OperatorLoginView> {
       _isLoading = false;
     });
 
-    if (result.isSuccess) {
-      _service.loginFromApi(result.operator!); // simpan data operator + token
+    if (success) {
       widget.onLoginSuccess();
     } else {
       setState(() {
-        _errorMessage = result.message ?? 'Login gagal.';
+        _errorMessage = 'Kredensial tidak valid. Silakan periksa username & password.';
       });
     }
   }
