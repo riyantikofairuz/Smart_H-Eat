@@ -1,14 +1,16 @@
 import 'dart:async';
-import 'dart:math';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
-import '../models/kiosk_order_session.dart';
-import '../providers/cart_provider.dart';
+import '../../shared/utils/app_responsive.dart';
+import '../../shared/theme/app_theme.dart';
+import '../models/kiosk_order_session_model.dart';
 import '../services/kiosk_api_service.dart';
+import '../widgets/smart_heat_header.dart';
 import 'screensaver_screen.dart';
 
 enum PaymentSimulationScenario {
@@ -84,14 +86,6 @@ class PaymentPage extends StatefulWidget {
 typedef PaymentScreen = PaymentPage;
 
 class _PaymentPageState extends State<PaymentPage> {
-  static const Color _brandPrimary = Color(0xFFAB2F00);
-  static const Color _bannerGradientStart = Color(0xFF8B2500);
-  static const Color _bannerGradientEnd = Color(0xFFFF6D00);
-  static const Color _scaffoldBg = Color(0xFFF7F7F8);
-  static const Color _textDark = Color(0xFF1E1E1E);
-  static const Color _statusRed = Color(0xFFE53935);
-  static const Color _statusGreen = Color(0xFF22C55E);
-
   PaymentState _paymentState = PaymentState.pending;
   int _lockedNominal = 0;
   bool _nominalInitialized = false;
@@ -105,12 +99,18 @@ class _PaymentPageState extends State<PaymentPage> {
   Timer? _countdownTimer;
   bool _isNavigating = false;
 
-  bool get _isLiveApiSession => widget.orderSession != null;
+  bool get _isLiveApiSession {
+    return widget.orderSession != null;
+  }
 
   PaymentSimulationScenario get _activeScenario {
-    return widget.scenario ??
-        PaymentPage.globalScenario ??
-        PaymentPage.defaultScenarioFromEnvironment;
+    if (widget.scenario != null) {
+      return widget.scenario!;
+    }
+    if (PaymentPage.globalScenario != null) {
+      return PaymentPage.globalScenario!;
+    }
+    return PaymentPage.defaultScenarioFromEnvironment;
   }
 
   @override
@@ -119,8 +119,11 @@ class _PaymentPageState extends State<PaymentPage> {
     final session = widget.orderSession;
     if (session != null) {
       _lockedNominal = session.totalAmount;
-      _remainingSeconds =
-          session.remainingSeconds > 0 ? session.remainingSeconds : 300;
+      if (session.remainingSeconds > 0) {
+        _remainingSeconds = session.remainingSeconds;
+      } else {
+        _remainingSeconds = 300;
+      }
       _queueNumber = session.queueNumber;
       _nominalInitialized = true;
       _startLiveOrderMonitoring();
@@ -134,10 +137,7 @@ class _PaymentPageState extends State<PaymentPage> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (!_nominalInitialized) {
-      final cart = CartProvider.maybeOf(context, listen: false);
-      final grandTotal =
-          cart?.items.fold(0, (sum, item) => sum + item.totalPrice) ?? 0;
-      _lockedNominal = grandTotal;
+      _lockedNominal = 0;
       _nominalInitialized = true;
     }
 
@@ -147,8 +147,10 @@ class _PaymentPageState extends State<PaymentPage> {
   }
 
   void _startLiveOrderMonitoring() {
-    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted || _paymentState != PaymentState.pending) return;
+    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted || _paymentState != PaymentState.pending) {
+        return;
+      }
       if (_remainingSeconds > 0) {
         setState(() {
           _remainingSeconds--;
@@ -159,7 +161,7 @@ class _PaymentPageState extends State<PaymentPage> {
       }
     });
 
-    _pollingTimer = Timer.periodic(widget.pollInterval, (_) {
+    _pollingTimer = Timer.periodic(widget.pollInterval, (timer) {
       _pollOrderStatus();
     });
   }
@@ -179,7 +181,9 @@ class _PaymentPageState extends State<PaymentPage> {
         sync: true,
       );
 
-      if (!mounted || _paymentState != PaymentState.pending) return;
+      if (!mounted || _paymentState != PaymentState.pending) {
+        return;
+      }
 
       if (updated == null) {
         if (_remainingSeconds <= 0) {
@@ -206,8 +210,12 @@ class _PaymentPageState extends State<PaymentPage> {
   }
 
   void _initiateSimulationIfNeeded() {
-    if (_paymentState != PaymentState.pending) return;
-    if (_simulationTimer != null) return;
+    if (_paymentState != PaymentState.pending) {
+      return;
+    }
+    if (_simulationTimer != null) {
+      return;
+    }
 
     final scenario = _activeScenario;
     if (scenario == PaymentSimulationScenario.simulateFailure) {
@@ -235,7 +243,9 @@ class _PaymentPageState extends State<PaymentPage> {
   }
 
   void _triggerFailure() {
-    if (!mounted || _paymentState != PaymentState.pending) return;
+    if (!mounted || _paymentState != PaymentState.pending) {
+      return;
+    }
     _cancelAllTimers();
 
     setState(() {
@@ -243,15 +253,17 @@ class _PaymentPageState extends State<PaymentPage> {
     });
 
     _autoNavigateTimer = Timer(widget.resultDisplayDuration, () {
-      if (!mounted) return;
-      final cart = CartProvider.maybeOf(context, listen: false);
-      cart?.clear();
+      if (!mounted) {
+        return;
+      }
       _navigateToScreensaver();
     });
   }
 
   void _triggerSuccess() {
-    if (!mounted || _paymentState != PaymentState.pending) return;
+    if (!mounted || _paymentState != PaymentState.pending) {
+      return;
+    }
     _cancelAllTimers();
 
     setState(() {
@@ -259,60 +271,93 @@ class _PaymentPageState extends State<PaymentPage> {
     });
 
     _autoNavigateTimer = Timer(widget.resultDisplayDuration, () {
-      if (!mounted) return;
-      final cart = CartProvider.maybeOf(context, listen: false);
-      cart?.clear();
+      if (!mounted) {
+        return;
+      }
       _navigateToScreensaver();
     });
   }
 
   void _handleQrTapped() {
-    if (!mounted || _paymentState != PaymentState.pending) return;
-    if (_isLiveApiSession) return;
+    if (!mounted || _paymentState != PaymentState.pending) {
+      return;
+    }
+    if (_isLiveApiSession) {
+      return;
+    }
     _triggerSuccess();
   }
 
   void _handleCancelOrder() {
-    if (!mounted || _paymentState != PaymentState.pending) return;
+    if (!mounted || _paymentState != PaymentState.pending) {
+      return;
+    }
     final session = widget.orderSession;
     if (session != null) {
-      unawaited(KioskApiService.instance.cancelOrder(session.orderCode));
+      KioskApiService.instance.cancelOrder(session.orderCode);
     }
     _triggerFailure();
   }
 
   Future<void> _copyQrisForSimulator() async {
     final session = widget.orderSession;
-    if (session == null) return;
-    final textToCopy = (session.qrUrl?.isNotEmpty == true)
-        ? session.qrUrl!
-        : (session.qrString ?? '');
-    if (textToCopy.isEmpty) return;
+    if (session == null) {
+      return;
+    }
+
+    String textToCopy = '';
+    if (session.qrUrl != null && session.qrUrl!.isNotEmpty) {
+      textToCopy = session.qrUrl!;
+    } else if (session.qrString != null) {
+      textToCopy = session.qrString!;
+    }
+
+    if (textToCopy.isEmpty) {
+      return;
+    }
 
     await Clipboard.setData(ClipboardData(text: textToCopy));
-    if (!mounted) return;
+    if (!mounted) {
+      return;
+    }
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Data QRIS disalin untuk Midtrans Simulator.'),
-        duration: Duration(seconds: 2),
+      SnackBar(
+        content: Text(
+          'Data QRIS disalin untuk Midtrans Simulator',
+          style: CustomerTheme.sans(
+            size: 13,
+            weight: FontWeight.w500,
+            color: Colors.white,
+          ),
+        ),
+        duration: const Duration(seconds: 2),
         behavior: SnackBarBehavior.floating,
       ),
     );
   }
 
   void _navigateToScreensaver() {
-    if (_isNavigating) return;
+    if (_isNavigating) {
+      return;
+    }
     _isNavigating = true;
     _cancelAllTimers();
 
     Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute(builder: (_) => const ScreensaverScreen()),
+      MaterialPageRoute(
+        builder: (context) {
+          return const ScreensaverScreen();
+        },
+      ),
       (route) => false,
     );
   }
 
   String _formatCountdown(int totalSeconds) {
-    final safe = totalSeconds < 0 ? 0 : totalSeconds;
+    int safe = totalSeconds;
+    if (safe < 0) {
+      safe = 0;
+    }
     final mins = (safe ~/ 60).toString().padLeft(2, '0');
     final secs = (safe % 60).toString().padLeft(2, '0');
     return '$mins:$secs';
@@ -321,29 +366,45 @@ class _PaymentPageState extends State<PaymentPage> {
   @override
   Widget build(BuildContext context) {
     final isPending = _paymentState == PaymentState.pending;
+    final screenResponsive = AppResponsive.of(context);
 
     return PopScope(
       canPop: false,
       child: Scaffold(
-        backgroundColor: _scaffoldBg,
+        backgroundColor: CustomerTheme.background,
         body: SafeArea(
           child: Column(
             children: [
-              if (isPending) _buildHeaderBar(),
+              if (isPending)
+                const SmartHeatHeader(
+                  key: ValueKey('payment_header_bar'),
+                ),
               Expanded(
-                child: Center(
-                  child: SingleChildScrollView(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 24,
-                        vertical: 16,
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final responsive = AppResponsive.fromConstraints(
+                      constraints,
+                      context,
+                    );
+                    final hPad = responsive.horizontalPadding;
+                    double vPad = 20.0;
+                    if (responsive.isShortHeight) {
+                      vPad = 12.0;
+                    }
+
+                    return Center(
+                      child: SingleChildScrollView(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: hPad,
+                          vertical: vPad,
+                        ),
+                        child: _buildMainPaymentCard(responsive, constraints),
                       ),
-                      child: _buildMainPaymentCard(),
-                    ),
-                  ),
+                    );
+                  },
                 ),
               ),
-              if (isPending) _buildBottomPanel(),
+              if (isPending) _buildBottomPanel(screenResponsive),
             ],
           ),
         ),
@@ -351,150 +412,138 @@ class _PaymentPageState extends State<PaymentPage> {
     );
   }
 
-  Widget _buildHeaderBar() {
-    return Container(
-      key: const ValueKey('payment_header_bar'),
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            offset: const Offset(0, 2),
-            blurRadius: 4,
-          ),
-        ],
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          const Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'SMART H-EAT',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w900,
-                  color: _brandPrimary,
-                  letterSpacing: 0.5,
-                ),
-              ),
-              SizedBox(height: 2),
-              Text(
-                'Pembayaran',
-                style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w800,
-                  color: _textDark,
-                  letterSpacing: -0.3,
-                ),
-              ),
-            ],
-          ),
-          if (_isLiveApiSession)
-            Container(
-              key: const ValueKey('payment_countdown_badge'),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFFECE5),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.timer_outlined,
-                    size: 16,
-                    color: _brandPrimary,
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    _formatCountdown(_remainingSeconds),
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                      color: _brandPrimary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-        ],
+  Widget _buildMainPaymentCard(
+    AppResponsive responsive,
+    BoxConstraints areaConstraints,
+  ) {
+    double maxCardWidth = 460.0;
+    if (responsive.isExpanded) {
+      maxCardWidth = 520.0;
+    }
+
+    final availableCardWidth = math.min(
+      maxCardWidth,
+      math.max(
+        240.0,
+        areaConstraints.maxWidth - (responsive.horizontalPadding * 2),
       ),
     );
-  }
 
-  Widget _buildMainPaymentCard() {
+    double innerHPad = 24.0;
+    if (responsive.isCompact) {
+      innerHPad = 16.0;
+    }
+
+    double innerVPad = 28.0;
+    if (responsive.isShortHeight) {
+      innerVPad = 16.0;
+    } else if (responsive.isCompact) {
+      innerVPad = 20.0;
+    }
+
+    final maxBoxByWidth = math.max(150.0, availableCardWidth - (innerHPad * 2));
+
+    double targetQrSize = 244.0;
+    if (responsive.isShortHeight) {
+      targetQrSize = 188.0;
+    } else if (responsive.isCompact) {
+      targetQrSize = 216.0;
+    } else if (responsive.isExpanded) {
+      targetQrSize = 264.0;
+    }
+
+    final boxSize = math.min(targetQrSize, maxBoxByWidth);
+
     return Container(
       key: const ValueKey('main_payment_card'),
-      constraints: const BoxConstraints(maxWidth: 480),
+      constraints: BoxConstraints(maxWidth: maxCardWidth),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: CustomerTheme.card,
         borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.08),
-            blurRadius: 20,
-            spreadRadius: 0,
-            offset: const Offset(0, 6),
+        border: Border.all(color: CustomerTheme.hairline),
+        boxShadow: CustomerTheme.floatingShadow,
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _buildNominalHeaderBanner(responsive),
+          Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: innerHPad,
+              vertical: innerVPad,
+            ),
+            child: Center(child: _buildCardContent(responsive, boxSize)),
           ),
         ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _buildNominalHeaderBanner(),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
-              child: Center(child: _buildCardContent()),
-            ),
-          ],
-        ),
       ),
     );
   }
 
-  Widget _buildNominalHeaderBanner() {
-    final formatted = PaymentPage.formatNominal(_lockedNominal);
+  Widget _buildNominalHeaderBanner(AppResponsive responsive) {
+    final formatted = 'Rp ${PaymentPage.formatNominal(_lockedNominal)}';
+
+    double nominalFontSize = 36.0;
+    if (responsive.isShortHeight) {
+      nominalFontSize = 28.0;
+    } else if (responsive.isCompact) {
+      nominalFontSize = 32.0;
+    } else if (responsive.isExpanded) {
+      nominalFontSize = 40.0;
+    }
+
+    double vPad = 20.0;
+    if (responsive.isShortHeight) {
+      vPad = 16.0;
+    }
 
     return Container(
       key: const ValueKey('nominal_header_banner'),
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
+      padding: EdgeInsets.symmetric(vertical: vPad, horizontal: 20),
       decoration: const BoxDecoration(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-        gradient: LinearGradient(
-          begin: Alignment.centerLeft,
-          end: Alignment.centerRight,
-          colors: [_bannerGradientStart, _bannerGradientEnd],
+        color: CustomerTheme.surfaceSubtle,
+        border: Border(
+          bottom: BorderSide(color: CustomerTheme.hairline, width: 1.0),
         ),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            formatted,
-            style: const TextStyle(
-              fontSize: 42,
-              fontWeight: FontWeight.w900,
-              color: Colors.white,
-              letterSpacing: 0.5,
+            'Total pembayaran QRIS',
+            style: CustomerTheme.sans(
+              size: 13,
+              weight: FontWeight.w500,
+              color: CustomerTheme.textMuted,
             ),
           ),
-          if (_isLiveApiSession && widget.orderSession!.orderCode.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              formatted,
+              style: CustomerTheme.display(
+                size: nominalFontSize,
+                weight: FontWeight.w600,
+                color: CustomerTheme.textPrimary,
+                letterSpacing: -0.4,
+                tabular: true,
+              ),
+            ),
+          ),
+          if (_isLiveApiSession &&
+              widget.orderSession!.orderCode.isNotEmpty) ...[
             const SizedBox(height: 4),
             Text(
               widget.orderSession!.orderCode,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: Colors.white.withValues(alpha: 0.9),
-                letterSpacing: 0.5,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: CustomerTheme.display(
+                size: 12,
+                weight: FontWeight.w500,
+                color: CustomerTheme.textMuted,
+                tabular: true,
               ),
             ),
           ],
@@ -503,14 +552,58 @@ class _PaymentPageState extends State<PaymentPage> {
     );
   }
 
-  Widget _buildCardContent() {
+  Widget _buildCountdownBadge() {
+    return Container(
+      key: const ValueKey('payment_countdown_badge'),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: CustomerTheme.accentSoft,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: CustomerTheme.accentHairline),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 6,
+            height: 6,
+            decoration: const BoxDecoration(
+              color: CustomerTheme.accent,
+              shape: BoxShape.circle,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            'Sisa waktu bayar',
+            style: CustomerTheme.sans(
+              size: 13,
+              weight: FontWeight.w500,
+              color: CustomerTheme.textPrimary,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            _formatCountdown(_remainingSeconds),
+            style: CustomerTheme.display(
+              size: 14,
+              weight: FontWeight.w600,
+              color: CustomerTheme.accent,
+              tabular: true,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCardContent(AppResponsive responsive, double boxSize) {
     switch (_paymentState) {
       case PaymentState.pending:
-        return _buildQrCodeContainer();
+        return _buildQrCodeContainer(responsive, boxSize);
       case PaymentState.failed:
-        return _buildFailedStatusBox();
+        return _buildFailedStatusBox(boxSize);
       case PaymentState.success:
-        return _buildSuccessStatusBox();
+        return _buildSuccessStatusBox(boxSize);
     }
   }
 
@@ -529,68 +622,108 @@ class _PaymentPageState extends State<PaymentPage> {
         return Image.network(
           session.qrUrl!,
           fit: BoxFit.contain,
-          errorBuilder: (_, _, _) => const _QrCodeDisplay(),
+          errorBuilder: (context, error, stackTrace) {
+            return const _QrCodeDisplay();
+          },
         );
       }
     }
     return const _QrCodeDisplay();
   }
 
-  Widget _buildQrCodeContainer() {
+  Widget _buildQrCodeContainer(AppResponsive responsive, double boxSize) {
     final canTap = _paymentState == PaymentState.pending && !_isLiveApiSession;
     final session = widget.orderSession;
-    final hasCopyableQris = session != null &&
-        ((session.qrUrl?.isNotEmpty ?? false) ||
-            (session.qrString?.isNotEmpty ?? false));
+
+    bool hasCopyableQris = false;
+    if (session != null) {
+      final hasUrl = session.qrUrl != null && session.qrUrl!.isNotEmpty;
+      final hasString =
+          session.qrString != null && session.qrString!.isNotEmpty;
+      if (hasUrl || hasString) {
+        hasCopyableQris = true;
+      }
+    }
+
+    VoidCallback? onQrTap;
+    if (canTap) {
+      onQrTap = _handleQrTapped;
+    }
+
+    double qrPadding = 16.0;
+    if (responsive.isCompact) {
+      qrPadding = 12.0;
+    }
+
+    double instructionGap = 16.0;
+    if (responsive.isShortHeight) {
+      instructionGap = 12.0;
+    }
+
+    double instructionSize = 14.0;
+    if (responsive.isCompact) {
+      instructionSize = 13.0;
+    }
 
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
+        if (_isLiveApiSession) ...[
+          _buildCountdownBadge(),
+          SizedBox(height: instructionGap),
+        ],
         Material(
           color: Colors.transparent,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(12),
           child: InkWell(
             key: const ValueKey('qr_code_container'),
-            onTap: canTap ? _handleQrTapped : null,
-            borderRadius: BorderRadius.circular(16),
-            splashColor: _brandPrimary.withValues(alpha: 0.12),
-            highlightColor: _brandPrimary.withValues(alpha: 0.06),
+            onTap: onQrTap,
+            borderRadius: BorderRadius.circular(12),
+            splashColor: CustomerTheme.accent.withValues(alpha: 0.08),
+            highlightColor: CustomerTheme.accent.withValues(alpha: 0.04),
             child: Ink(
-              width: 250,
-              height: 250,
+              width: boxSize,
+              height: boxSize,
               decoration: BoxDecoration(
                 color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: Colors.black, width: 3.5),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: CustomerTheme.hairlineStrong,
+                  width: 1.0,
+                ),
               ),
-              padding: const EdgeInsets.all(14),
+              padding: EdgeInsets.all(qrPadding),
               child: _buildQrInnerContent(),
             ),
           ),
         ),
-        const SizedBox(height: 18),
-        const Text(
+        SizedBox(height: instructionGap),
+        Text(
           'Pindai kode QR untuk melakukan pembayaran',
-          key: ValueKey('qr_scan_instruction'),
+          key: const ValueKey('qr_scan_instruction'),
           textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
-            color: Color(0xFF666666),
+          style: CustomerTheme.sans(
+            size: instructionSize,
+            weight: FontWeight.w500,
+            color: CustomerTheme.textSecondary,
           ),
         ),
         if (kDebugMode && hasCopyableQris) ...[
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
           TextButton.icon(
             key: const ValueKey('copy_qris_debug_button'),
             onPressed: _copyQrisForSimulator,
             icon: const Icon(Icons.copy_rounded, size: 16),
-            label: const Text(
+            label: Text(
               'Salin QRIS (Midtrans Simulator)',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+              style: CustomerTheme.sans(
+                size: 12,
+                weight: FontWeight.w600,
+                color: CustomerTheme.accent,
+              ),
             ),
             style: TextButton.styleFrom(
-              foregroundColor: _brandPrimary,
+              foregroundColor: CustomerTheme.accent,
             ),
           ),
         ],
@@ -598,51 +731,53 @@ class _PaymentPageState extends State<PaymentPage> {
     );
   }
 
-  Widget _buildFailedStatusBox() {
+  Widget _buildFailedStatusBox(double boxSize) {
+    final statusSize = math.max(216.0, boxSize);
     return Container(
       key: const ValueKey('failed_status_box'),
-      width: 260,
-      height: 260,
+      width: statusSize,
+      constraints: BoxConstraints(minHeight: statusSize),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: _statusRed, width: 1.5),
+        color: CustomerTheme.dangerSoft,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: CustomerTheme.dangerHairline, width: 1.0),
       ),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          const Text(
+          Text(
             'Pembayaran Gagal',
             textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w900,
-              color: _textDark,
-              letterSpacing: -0.2,
+            style: CustomerTheme.display(
+              size: 18,
+              weight: FontWeight.w600,
+              color: CustomerTheme.textPrimary,
             ),
           ),
+          const SizedBox(height: 16),
           Container(
-            width: 62,
-            height: 62,
+            width: 52,
+            height: 52,
             decoration: BoxDecoration(
-              color: _statusRed,
-              borderRadius: BorderRadius.circular(14),
+              color: CustomerTheme.danger,
+              borderRadius: BorderRadius.circular(12),
             ),
             child: const Center(
-              child: Icon(Icons.close_rounded, color: Colors.white, size: 42),
+              child: Icon(Icons.close_rounded, color: Colors.white, size: 32),
             ),
           ),
-          const Text(
+          const SizedBox(height: 16),
+          Text(
             'Pembayaran tidak berhasil dan sesi pesanan telah berakhir.',
             textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: _textDark,
-              letterSpacing: 0.2,
-              height: 1.35,
+            style: CustomerTheme.sans(
+              size: 13,
+              weight: FontWeight.w400,
+              color: CustomerTheme.textSecondary,
+              height: 1.45,
             ),
           ),
         ],
@@ -650,60 +785,65 @@ class _PaymentPageState extends State<PaymentPage> {
     );
   }
 
-  Widget _buildSuccessStatusBox() {
+  Widget _buildSuccessStatusBox(double boxSize) {
+    final statusSize = math.max(216.0, boxSize);
     return Container(
       key: const ValueKey('success_status_box'),
-      width: 260,
-      height: 260,
+      width: statusSize,
+      constraints: BoxConstraints(minHeight: statusSize),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: _statusGreen, width: 1.5),
+        color: CustomerTheme.positiveSoft,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: CustomerTheme.positiveHairline, width: 1.0),
       ),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          const Text(
+          Text(
             'Pembayaran Berhasil',
             textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w900,
-              color: _textDark,
-              letterSpacing: -0.2,
+            style: CustomerTheme.display(
+              size: 18,
+              weight: FontWeight.w600,
+              color: CustomerTheme.textPrimary,
             ),
           ),
+          const SizedBox(height: 12),
           Container(
-            width: 62,
-            height: 62,
+            width: 52,
+            height: 52,
             decoration: BoxDecoration(
-              color: _statusGreen,
-              borderRadius: BorderRadius.circular(14),
+              color: CustomerTheme.positive,
+              borderRadius: BorderRadius.circular(12),
             ),
             child: const Center(
-              child: Icon(Icons.check_rounded, color: Colors.white, size: 42),
+              child: Icon(Icons.check_rounded, color: Colors.white, size: 32),
             ),
           ),
-          if (_queueNumber != null && _queueNumber!.isNotEmpty)
+          if (_queueNumber != null && _queueNumber!.isNotEmpty) ...[
+            const SizedBox(height: 12),
             Text(
               'Antrean: $_queueNumber',
-              style: const TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w900,
-                color: _statusGreen,
+              style: CustomerTheme.display(
+                size: 16,
+                weight: FontWeight.w600,
+                color: CustomerTheme.positive,
+                tabular: true,
               ),
             ),
-          const Text(
+          ],
+          const SizedBox(height: 12),
+          Text(
             'Pesanan Anda berhasil diproses dan akan segera disiapkan.',
             textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: _textDark,
-              letterSpacing: 0.2,
-              height: 1.35,
+            style: CustomerTheme.sans(
+              size: 13,
+              weight: FontWeight.w400,
+              color: CustomerTheme.textSecondary,
+              height: 1.45,
             ),
           ),
         ],
@@ -711,41 +851,59 @@ class _PaymentPageState extends State<PaymentPage> {
     );
   }
 
-  Widget _buildBottomPanel() {
+  Widget _buildBottomPanel(AppResponsive responsive) {
+    final hPad = responsive.horizontalPadding;
+
+    double maxBtnWidth = 460.0;
+    if (responsive.isExpanded) {
+      maxBtnWidth = 520.0;
+    }
+
+    double vPad = 16.0;
+    double btnHeight = 52.0;
+    if (responsive.isCompact) {
+      vPad = 12.0;
+      btnHeight = 48.0;
+    }
+
     return Container(
       key: const ValueKey('payment_bottom_panel'),
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            offset: const Offset(0, -2),
-            blurRadius: 4,
-          ),
-        ],
+      padding: EdgeInsets.symmetric(horizontal: hPad, vertical: vPad),
+      decoration: const BoxDecoration(
+        color: CustomerTheme.card,
+        border: Border(
+          top: BorderSide(color: CustomerTheme.hairline, width: 1.0),
+        ),
       ),
-      child: SizedBox(
-        width: double.infinity,
-        height: 52,
-        child: ElevatedButton(
-          key: const ValueKey('cancel_order_button'),
-          onPressed: _handleCancelOrder,
-          style: ElevatedButton.styleFrom(
-            backgroundColor: _brandPrimary,
-            foregroundColor: Colors.white,
-            elevation: 0,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-          ),
-          child: const Text(
-            'Batalkan Pesanan',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.bold,
-              color: Colors.white,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: maxBtnWidth),
+          child: SizedBox(
+            width: double.infinity,
+            height: btnHeight,
+            child: OutlinedButton(
+              key: const ValueKey('cancel_order_button'),
+              onPressed: _handleCancelOrder,
+              style: OutlinedButton.styleFrom(
+                backgroundColor: CustomerTheme.surfaceRaised,
+                foregroundColor: CustomerTheme.textPrimary,
+                side: const BorderSide(
+                  color: CustomerTheme.hairlineStrong,
+                  width: 1.0,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              child: Text(
+                'Batalkan Pesanan',
+                style: CustomerTheme.sans(
+                  size: 15,
+                  weight: FontWeight.w500,
+                  color: CustomerTheme.textPrimary,
+                ),
+              ),
             ),
           ),
         ),
@@ -770,7 +928,7 @@ class _QrPainter extends CustomPainter {
   static List<List<bool>> _generateDeterministicMatrix() {
     final matrix = List.generate(
       _gridSize,
-      (_) => List.generate(_gridSize, (_) => false),
+      (rowIndex) => List.generate(_gridSize, (colIndex) => false),
     );
 
     void drawFinderPattern(int startRow, int startCol) {
@@ -803,7 +961,7 @@ class _QrPainter extends CustomPainter {
       }
     }
 
-    final random = Random(42);
+    final random = math.Random(42);
     for (int r = 0; r < _gridSize; r++) {
       for (int c = 0; c < _gridSize; c++) {
         final inTopLeft = r <= 7 && c <= 7;
@@ -811,7 +969,7 @@ class _QrPainter extends CustomPainter {
         final inBottomLeft = r >= _gridSize - 8 && c <= 7;
         final inTiming =
             (r == 6 && c >= 7 && c < _gridSize - 7) ||
-                (c == 6 && r >= 7 && r < _gridSize - 7);
+            (c == 6 && r >= 7 && r < _gridSize - 7);
         final inAlignment =
             (r - alignRow).abs() <= 2 && (c - alignCol).abs() <= 2;
 
@@ -836,7 +994,7 @@ class _QrPainter extends CustomPainter {
     final moduleHeight = size.height / _gridSize;
 
     final paint = Paint()
-      ..color = Colors.black
+      ..color = CustomerTheme.textPrimary
       ..style = PaintingStyle.fill;
 
     for (int r = 0; r < _gridSize; r++) {
