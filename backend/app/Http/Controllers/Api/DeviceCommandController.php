@@ -14,7 +14,7 @@ class DeviceCommandController extends Controller
     public function pending(): JsonResponse
     {
         $commands = DB::transaction(function () {
-            $items = DeviceCommand::with('order.orderItems.itemVariations')
+            $items = DeviceCommand::with('order')
                 ->where('status', 'pending')
                 ->orderBy('id')
                 ->lockForUpdate()
@@ -35,19 +35,12 @@ class DeviceCommandController extends Controller
                 'command_id' => $cmd->id,
                 'order_id' => $cmd->order_id,
                 'order_code' => $cmd->order?->order_code,
+                'menu_id' => $cmd->order?->menu_id,
+                'menu_name' => $cmd->order?->menu_name,
                 'queue_number' => $cmd->order?->queue_number,
                 'command' => $cmd->command,
                 'status' => $cmd->status,
                 'sent_at' => $cmd->sent_at?->toIso8601String(),
-                'items' => $cmd->order?->orderItems->map(fn ($item) => [
-                    'menu_id' => $item->menu_id,
-                    'menu_name' => $item->menu_name,
-                    'qty' => $item->qty,
-                    'variations' => $item->itemVariations->map(fn ($v) => [
-                        'group_name' => $v->group_name,
-                        'option_name' => $v->option_name,
-                    ])->values(),
-                ])->values() ?? [],
             ])->values(),
         ]);
     }
@@ -76,6 +69,8 @@ class DeviceCommandController extends Controller
                 'result' => $newStatus === 'executed' ? 'SUCCESS' : 'FAILED',
                 'metadata' => [
                     'order_code' => $cmd->order?->order_code,
+                    'menu_id' => $cmd->order?->menu_id,
+                    'menu_name' => $cmd->order?->menu_name,
                     'command' => $cmd->command,
                 ],
                 'occurred_at' => now(),

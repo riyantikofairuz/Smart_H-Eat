@@ -17,14 +17,10 @@ class OrderPaymentController extends Controller
     public function checkout(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'items' => ['required', 'array', 'min:1'],
-            'items.*.menu_id' => ['required', 'integer', 'min:1'],
-            'items.*.qty' => ['required', 'integer', 'min:1'],
-            'items.*.variation_option_ids' => ['sometimes', 'array'],
-            'items.*.variation_option_ids.*' => ['integer', 'min:1'],
+            'menu_id' => ['required', 'integer', 'min:1'],
         ]);
 
-        $order = $this->orchestrator->checkout($validated['items']);
+        $order = $this->orchestrator->checkout((int) $validated['menu_id']);
 
         return response()->json([
             'success' => true,
@@ -65,6 +61,8 @@ class OrderPaymentController extends Controller
         return [
             'order_id' => $order->id,
             'order_code' => $order->order_code,
+            'menu_id' => $order->menu_id,
+            'menu_name' => $order->menu_name,
             'queue_number' => $order->queue_number
                 ? 'A-' . str_pad((string) $order->queue_number, 2, '0', STR_PAD_LEFT)
                 : null,
@@ -83,19 +81,6 @@ class OrderPaymentController extends Controller
                 'status' => $order->payment->status,
                 'paid_at' => $order->payment->paid_at?->toIso8601String(),
             ] : null,
-            'items' => $order->orderItems->map(fn ($item) => [
-                'order_item_id' => $item->id,
-                'menu_id' => $item->menu_id,
-                'menu_name' => $item->menu_name,
-                'price' => $item->price,
-                'qty' => $item->qty,
-                'subtotal' => $item->subtotal,
-                'variations' => $item->itemVariations->map(fn ($v) => [
-                    'group_name' => $v->group_name,
-                    'option_name' => $v->option_name,
-                    'extra_price' => $v->extra_price,
-                ])->values(),
-            ])->values(),
             'device_commands' => $order->deviceCommands->map(fn ($cmd) => [
                 'command_id' => $cmd->id,
                 'command' => $cmd->command,
