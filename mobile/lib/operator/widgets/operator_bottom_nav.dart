@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
-import '../constants/app_colors.dart';
 
-/// Reusable Bottom Navigation Bar for the Operator Interface of Smart H-EAT.
-/// Displays 3 tabs: Dashboard (0), Stok (1), and Laporan (2).
-/// The currently selected item is highlighted with a rounded terracotta capsule button.
+import '../../shared/theme/app_theme.dart';
+import '../../shared/utils/app_responsive.dart';
+
 class OperatorBottomNav extends StatelessWidget {
   final int currentIndex;
   final ValueChanged<int>? onTabSelected;
@@ -26,48 +25,55 @@ class OperatorBottomNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final responsive = AppResponsive.of(context);
+    final isCompact = responsive.isCompact;
+
     return Container(
       decoration: const BoxDecoration(
-        color: Colors.white,
+        color: AppTheme.card,
         border: Border(
-          top: BorderSide(color: Color(0xFFF1F5F9), width: 1.0),
+          top: BorderSide(color: AppTheme.hairline, width: 1.0),
         ),
-        boxShadow: [
-          BoxShadow(
-            color: Color.fromRGBO(0, 0, 0, 0.05),
-            blurRadius: 10,
-            offset: Offset(0, -2),
-          ),
-        ],
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      padding: EdgeInsets.symmetric(
+        horizontal: responsive.horizontalPadding,
+        vertical: 8,
+      ),
       child: SafeArea(
         top: false,
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceAround,
-          children: [
-            // Tab 0: Dashboard
-            _buildNavItem(
-              index: 0,
-              icon: Icons.grid_view_rounded,
-              label: 'Dashboard',
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _buildNavItem(
+                    index: 0,
+                    icon: Icons.grid_view_rounded,
+                    label: 'Dashboard',
+                    isCompact: isCompact,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _buildStokNavItem(
+                    index: 1,
+                    label: 'Stok',
+                    isCompact: isCompact,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _buildNavItem(
+                    index: 2,
+                    icon: Icons.bar_chart_rounded,
+                    label: 'Laporan',
+                    isCompact: isCompact,
+                  ),
+                ),
+              ],
             ),
-
-            // Tab 1: Stok
-            _buildCustomNavItem(
-              index: 1,
-              label: 'Stok',
-              builder: (color) => StokNavIcon(color: color, size: 21),
-            ),
-
-            // Tab 2: Laporan
-            _buildNavItem(
-              index: 2,
-              icon: Icons.bar_chart_rounded,
-              label: 'Laporan',
-              iconSize: 24,
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -77,85 +83,104 @@ class OperatorBottomNav extends StatelessWidget {
     required int index,
     required IconData icon,
     required String label,
-    double iconSize = 21,
+    required bool isCompact,
   }) {
-    return _buildCustomNavItem(
+    final isSelected = currentIndex == index;
+    Color iconColor = AppTheme.textMuted;
+    if (isSelected) {
+      iconColor = AppTheme.accent;
+    }
+
+    return _buildNavButtonContainer(
       index: index,
       label: label,
-      builder: (color) => Icon(icon, color: color, size: iconSize),
+      isCompact: isCompact,
+      isSelected: isSelected,
+      iconWidget: Icon(icon, color: iconColor, size: 18),
     );
   }
 
-  Widget _buildCustomNavItem({
+  Widget _buildStokNavItem({
     required int index,
     required String label,
-    required Widget Function(Color color) builder,
+    required bool isCompact,
   }) {
     final isSelected = currentIndex == index;
+    Color iconColor = AppTheme.textMuted;
+    if (isSelected) {
+      iconColor = AppTheme.accent;
+    }
+
+    return _buildNavButtonContainer(
+      index: index,
+      label: label,
+      isCompact: isCompact,
+      isSelected: isSelected,
+      iconWidget: StokNavIcon(color: iconColor, size: 18),
+    );
+  }
+
+  Widget _buildNavButtonContainer({
+    required int index,
+    required String label,
+    required bool isCompact,
+    required bool isSelected,
+    required Widget iconWidget,
+  }) {
+    double itemHeight = 52.0;
+    if (isCompact) {
+      itemHeight = 48.0;
+    }
+
+    Color bgColor = Colors.transparent;
+    Color borderColor = Colors.transparent;
+    Color labelColor = AppTheme.textMuted;
+    FontWeight labelWeight = FontWeight.w500;
 
     if (isSelected) {
-      return GestureDetector(
+      bgColor = AppTheme.accentSoft;
+      borderColor = AppTheme.accentHairline;
+      labelColor = AppTheme.accent;
+      labelWeight = FontWeight.w600;
+    }
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
         onTap: () => _handleTap(index),
+        borderRadius: BorderRadius.circular(10),
         child: Container(
-          width: 76,
-          height: 62,
+          height: itemHeight,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
           decoration: BoxDecoration(
-            color: AppColors.primary,
-            borderRadius: BorderRadius.circular(20),
-            boxShadow: [
-              BoxShadow(
-                color: AppColors.primary.withValues(alpha: 0.28),
-                blurRadius: 10,
-                offset: const Offset(0, 4),
-              ),
-            ],
+            color: bgColor,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: borderColor, width: 1.0),
           ),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              builder(Colors.white),
-              const SizedBox(height: 3),
-              Text(
-                label,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
+              iconWidget,
+              const SizedBox(height: 4),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  label,
+                  style: AppTheme.sans(
+                    size: 12,
+                    weight: labelWeight,
+                    color: labelColor,
+                  ),
                 ),
               ),
             ],
           ),
-        ),
-      );
-    }
-
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => _handleTap(index),
-      child: SizedBox(
-        width: 76,
-        height: 62,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            builder(AppColors.textPrimary),
-            const SizedBox(height: 3),
-            Text(
-              label,
-              style: const TextStyle(
-                color: AppColors.textPrimary,
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
         ),
       ),
     );
   }
 }
 
-/// Custom vector icon for the Stok navigation tab matching the design screenshots
 class StokNavIcon extends StatelessWidget {
   final Color color;
   final double size;
@@ -163,7 +188,7 @@ class StokNavIcon extends StatelessWidget {
   const StokNavIcon({
     super.key,
     required this.color,
-    this.size = 21,
+    this.size = 18,
   });
 
   @override
@@ -188,14 +213,13 @@ class _StokNavIconPainter extends CustomPainter {
     final paint = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.0
+      ..strokeWidth = 1.6
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
 
     final w = size.width;
     final h = size.height;
 
-    // Outer container / tray base with angled left edge
     final trayPath = Path()
       ..moveTo(w * 0.20, h * 0.32)
       ..lineTo(w * 0.16, h * 0.88)
@@ -203,7 +227,6 @@ class _StokNavIconPainter extends CustomPainter {
       ..lineTo(w * 0.84, h * 0.52);
     canvas.drawPath(trayPath, paint);
 
-    // Inner horizontal shelves / slots
     canvas.drawLine(
       Offset(w * 0.28, h * 0.54),
       Offset(w * 0.74, h * 0.54),
@@ -215,7 +238,6 @@ class _StokNavIconPainter extends CustomPainter {
       paint,
     );
 
-    // Angled top tab / handle
     final tabPath = Path()
       ..moveTo(w * 0.48, h * 0.14)
       ..lineTo(w * 0.48, h * 0.32)
@@ -224,6 +246,7 @@ class _StokNavIconPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _StokNavIconPainter oldDelegate) =>
-      oldDelegate.color != color;
+  bool shouldRepaint(covariant _StokNavIconPainter oldDelegate) {
+    return oldDelegate.color != color;
+  }
 }
