@@ -50,7 +50,7 @@ class OperatorApiTest extends TestCase
         $this->withHeader('Authorization', "Bearer {$token}")
             ->getJson('/api/v1/operator/menus')
             ->assertOk()
-            ->assertJsonCount(7, 'data');
+            ->assertJsonCount(20, 'data');
 
         $this->withHeader('Authorization', "Bearer {$token}")
             ->postJson('/api/v1/operator/logout')
@@ -70,7 +70,7 @@ class OperatorApiTest extends TestCase
         $syncRes = $this->withHeaders($headers)->putJson('/api/v1/operator/categories/sync', [
             'categories' => $existingCategories,
         ]);
-        $syncRes->assertOk()->assertJsonCount(6, 'data');
+        $syncRes->assertOk()->assertJsonCount(5, 'data');
 
         $newCategoryId = collect($syncRes->json('data'))
             ->firstWhere('name', 'Mie Tarempa Spesial')['id'];
@@ -78,8 +78,6 @@ class OperatorApiTest extends TestCase
         $createMenu = $this->withHeaders($headers)->postJson('/api/v1/operator/menus', [
             'category_id' => $newCategoryId,
             'name' => 'Mie Tarempa Goreng Spesial',
-            'characteristic' => 'Kering',
-            'spiciness' => 'Pedas',
             'price' => 29000,
             'stock' => 6,
             'max_slot' => 10,
@@ -105,33 +103,25 @@ class OperatorApiTest extends TestCase
         $token = $this->loginToken();
         $headers = ['Authorization' => "Bearer {$token}"];
 
-        $menu = Menu::with('variationGroups.variationOptions')
-            ->where('name', 'Mie Tarempa Kering Original')
-            ->firstOrFail();
-        $reqOpt = $menu->variationGroups->firstWhere('is_required', true)->variationOptions->first();
+        $menu = Menu::where('name', 'Nasi Uduk')->firstOrFail();
 
         $orchestrator = app(PaymentOrchestratorService::class);
-        $order = $orchestrator->checkout([
-            [
-                'menu_id' => $menu->id,
-                'qty' => 2,
-                'variation_option_ids' => [$reqOpt->id],
-            ],
-        ]);
+        $order = $orchestrator->checkout($menu->id);
         $orchestrator->applyGatewayStatus($order->order_code, 'settlement', 'accept', 'TEST');
 
         $dailyReport = $this->withHeaders($headers)
             ->getJson('/api/v1/operator/reports/sales?period=daily');
 
         $dailyReport->assertOk()
-            ->assertJsonPath('data.total_portions', 2)
-            ->assertJsonPath('data.total_revenue', 50000)
-            ->assertJsonPath('data.menu_sales.0.menu_name', 'Mie Tarempa Kering Original')
-            ->assertJsonPath('data.menu_sales.0.portions_sold', 2);
+            ->assertJsonPath('data.total_portions', 1)
+            ->assertJsonPath('data.total_revenue', $menu->price)
+            ->assertJsonPath('data.menu_sales.0.menu_name', 'Nasi Uduk')
+            ->assertJsonPath('data.menu_sales.0.portions_sold', 1);
 
         $ordersList = $this->withHeaders($headers)->getJson('/api/v1/operator/orders');
         $ordersList->assertOk()
             ->assertJsonPath('data.0.order_code', $order->order_code)
+            ->assertJsonPath('data.0.menu_name', 'Nasi Uduk')
             ->assertJsonPath('data.0.queue_number', 'A-01');
     }
 

@@ -6,8 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\Category;
 use App\Models\Menu;
-use App\Models\MenuVariationGroup;
-use App\Models\MenuVariationOption;
 use App\Models\Operator;
 use App\Models\RestockLog;
 use App\Services\Payment\PaymentException;
@@ -127,7 +125,7 @@ class OperatorCatalogController extends Controller
 
     public function menus(): JsonResponse
     {
-        $menus = Menu::with(['category', 'variationGroups.variationOptions'])
+        $menus = Menu::with('category')
             ->where('is_active', true)
             ->orderBy('id')
             ->get()
@@ -150,20 +148,12 @@ class OperatorCatalogController extends Controller
                 Rule::unique('menus', 'name')->where('is_active', true),
             ],
             'description' => ['nullable', 'string'],
-            'characteristic' => ['nullable', 'string', 'max:255'],
             'price' => ['sometimes', 'integer', 'min:0'],
-            'spiciness' => ['nullable', 'string', 'max:50'],
             'image_url' => ['nullable', 'string', 'max:255'],
             'stock' => ['sometimes', 'integer', 'min:0', 'max:100'],
             'max_slot' => ['sometimes', 'integer', 'min:1', 'max:100'],
             'min_stock_threshold' => ['sometimes', 'integer', 'min:0'],
             'is_active' => ['sometimes', 'boolean'],
-            'variation_groups' => ['sometimes', 'array'],
-            'variation_groups.*.name' => ['required_with:variation_groups', 'string', 'max:255'],
-            'variation_groups.*.is_required' => ['sometimes', 'boolean'],
-            'variation_groups.*.options' => ['required_with:variation_groups', 'array', 'min:1'],
-            'variation_groups.*.options.*.name' => ['required_with:variation_groups', 'string', 'max:255'],
-            'variation_groups.*.options.*.extra_price' => ['sometimes', 'integer', 'min:0'],
         ]);
 
         $operator = $this->resolveOperator($request);
@@ -176,38 +166,13 @@ class OperatorCatalogController extends Controller
                 'category_id' => (int) $validated['category_id'],
                 'name' => trim($validated['name']),
                 'description' => $validated['description'] ?? 'Sajian hangat khas Smart H-EAT.',
-                'characteristic' => $validated['characteristic'] ?? null,
                 'price' => (int) ($validated['price'] ?? 30000),
-                'spiciness' => $validated['spiciness'] ?? 'Sedang',
-                'image_url' => $validated['image_url'] ?? 'assets/menu/mie_tarempa_kering.jpg',
+                'image_url' => $validated['image_url'] ?? null,
                 'stock' => $initialStock,
                 'max_slot' => $maxSlot,
                 'min_stock_threshold' => (int) ($validated['min_stock_threshold'] ?? 2),
                 'is_active' => (bool) ($validated['is_active'] ?? true),
             ]);
-
-            if (! empty($validated['variation_groups'])) {
-                $this->replaceVariationGroups($menu, $validated['variation_groups']);
-            } else {
-                $spiceGroup = MenuVariationGroup::create([
-                    'menu_id' => $menu->id,
-                    'name' => 'Tingkat Kepedasan',
-                    'is_required' => true,
-                ]);
-
-                foreach ([
-                    ['name' => 'Tidak Pedas', 'extra_price' => 0],
-                    ['name' => 'Sedang', 'extra_price' => 0],
-                    ['name' => 'Pedas Gurih', 'extra_price' => 0],
-                    ['name' => 'Ekstra Pedas Nampol', 'extra_price' => 2000],
-                ] as $opt) {
-                    MenuVariationOption::create([
-                        'group_id' => $spiceGroup->id,
-                        'name' => $opt['name'],
-                        'extra_price' => $opt['extra_price'],
-                    ]);
-                }
-            }
 
             if ($initialStock > 0 && $operator) {
                 RestockLog::create([
@@ -235,7 +200,7 @@ class OperatorCatalogController extends Controller
                 'occurred_at' => now(),
             ]);
 
-            return $menu->fresh(['category', 'variationGroups.variationOptions']);
+            return $menu->fresh('category');
         });
 
         return response()->json([
@@ -256,20 +221,12 @@ class OperatorCatalogController extends Controller
                 Rule::unique('menus', 'name')->where('is_active', true)->ignore($id),
             ],
             'description' => ['nullable', 'string'],
-            'characteristic' => ['nullable', 'string', 'max:255'],
             'price' => ['sometimes', 'integer', 'min:0'],
-            'spiciness' => ['nullable', 'string', 'max:50'],
             'image_url' => ['nullable', 'string', 'max:255'],
             'stock' => ['sometimes', 'integer', 'min:0', 'max:100'],
             'max_slot' => ['sometimes', 'integer', 'min:1', 'max:100'],
             'min_stock_threshold' => ['sometimes', 'integer', 'min:0'],
             'is_active' => ['sometimes', 'boolean'],
-            'variation_groups' => ['sometimes', 'array'],
-            'variation_groups.*.name' => ['required_with:variation_groups', 'string', 'max:255'],
-            'variation_groups.*.is_required' => ['sometimes', 'boolean'],
-            'variation_groups.*.options' => ['required_with:variation_groups', 'array', 'min:1'],
-            'variation_groups.*.options.*.name' => ['required_with:variation_groups', 'string', 'max:255'],
-            'variation_groups.*.options.*.extra_price' => ['sometimes', 'integer', 'min:0'],
         ]);
 
         $operator = $this->resolveOperator($request);
@@ -288,13 +245,7 @@ class OperatorCatalogController extends Controller
                 'description' => array_key_exists('description', $validated)
                     ? $validated['description']
                     : $menu->description,
-                'characteristic' => array_key_exists('characteristic', $validated)
-                    ? $validated['characteristic']
-                    : $menu->characteristic,
                 'price' => $validated['price'] ?? $menu->price,
-                'spiciness' => array_key_exists('spiciness', $validated) && $validated['spiciness'] !== null
-                    ? $validated['spiciness']
-                    : $menu->spiciness,
                 'image_url' => array_key_exists('image_url', $validated)
                     ? $validated['image_url']
                     : $menu->image_url,
@@ -303,11 +254,6 @@ class OperatorCatalogController extends Controller
                 'min_stock_threshold' => $validated['min_stock_threshold'] ?? $menu->min_stock_threshold,
                 'is_active' => $validated['is_active'] ?? $menu->is_active,
             ]);
-
-            if (array_key_exists('variation_groups', $validated) && is_array($validated['variation_groups'])) {
-                $menu->variationGroups()->delete();
-                $this->replaceVariationGroups($menu, $validated['variation_groups']);
-            }
 
             if ($stockAfter > $stockBefore && $operator) {
                 RestockLog::create([
@@ -335,7 +281,7 @@ class OperatorCatalogController extends Controller
                 'occurred_at' => now(),
             ]);
 
-            return $menu->fresh(['category', 'variationGroups.variationOptions']);
+            return $menu->fresh('category');
         });
 
         return response()->json([
@@ -353,7 +299,7 @@ class OperatorCatalogController extends Controller
             $menu = Menu::lockForUpdate()->findOrFail($id);
             $deletedName = $menu->name;
 
-            if ($menu->orderItems()->exists()) {
+            if ($menu->orders()->exists()) {
                 $menu->update(['is_active' => false]);
             } else {
                 $menu->delete();
@@ -431,7 +377,7 @@ class OperatorCatalogController extends Controller
                 'occurred_at' => now(),
             ]);
 
-            return $menu->fresh(['category', 'variationGroups.variationOptions']);
+            return $menu->fresh('category');
         });
 
         return response()->json([
@@ -466,25 +412,6 @@ class OperatorCatalogController extends Controller
         ]);
     }
 
-    private function replaceVariationGroups(Menu $menu, array $groups): void
-    {
-        foreach ($groups as $groupData) {
-            $group = MenuVariationGroup::create([
-                'menu_id' => $menu->id,
-                'name' => trim($groupData['name']),
-                'is_required' => (bool) ($groupData['is_required'] ?? false),
-            ]);
-
-            foreach ($groupData['options'] as $optData) {
-                MenuVariationOption::create([
-                    'group_id' => $group->id,
-                    'name' => trim($optData['name']),
-                    'extra_price' => (int) ($optData['extra_price'] ?? 0),
-                ]);
-            }
-        }
-    }
-
     private function resolveOperator(Request $request): ?Operator
     {
         $user = $request->user();
@@ -503,10 +430,8 @@ class OperatorCatalogController extends Controller
             'category_name' => $menu->category?->name ?? '',
             'name' => $menu->name,
             'description' => $menu->description,
-            'characteristic' => $menu->characteristic,
             'price' => $menu->price,
             'image_url' => $menu->image_url,
-            'spiciness' => $menu->spiciness ?? 'Sedang',
             'stock' => $menu->stock,
             'slot_capacity' => $maxSlot,
             'max_slot' => $maxSlot,
@@ -514,20 +439,6 @@ class OperatorCatalogController extends Controller
             'min_stock_threshold' => $menu->min_stock_threshold,
             'is_low_stock' => $menu->stock <= $menu->min_stock_threshold,
             'is_active' => $menu->is_active,
-            'variation_groups' => $menu->variationGroups->map(fn ($g) => [
-                'id' => $g->id,
-                'group_id' => $g->id,
-                'menu_id' => $g->menu_id,
-                'name' => $g->name,
-                'is_required' => $g->is_required,
-                'options' => $g->variationOptions->map(fn ($o) => [
-                    'id' => $o->id,
-                    'option_id' => $o->id,
-                    'group_id' => $o->group_id,
-                    'name' => $o->name,
-                    'extra_price' => $o->extra_price,
-                ])->values(),
-            ])->values(),
         ];
     }
 }
