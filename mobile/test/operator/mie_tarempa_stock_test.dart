@@ -1,12 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:smart_heat/operator/services/operator_service.dart';
+import 'package:smart_heat/operator/providers/operator_provider.dart';
 
 void main() {
   group('Smart H-EAT Mie Tarempa & Stock 10 Rules', () {
-    late OperatorService service;
+    late OperatorProvider service;
 
     setUp(() {
-      service = OperatorService();
+      service = OperatorProvider();
     });
 
     test('Has exactly 5 Mie Tarempa categories', () {
@@ -29,40 +29,33 @@ void main() {
       }
     });
 
-    test('Stocks are managed separately and orders decrement stock', () {
-      final initialStock1 = service.getMenuById(1)!.stock;
-      final initialStock2 = service.getMenuById(2)!.stock;
+    test('Stocks are managed separately and each order decrements stock by 1', () {
+      expect(service.getMenuById(1)!.stock, 10);
+      expect(service.getMenuById(2)!.stock, 10);
 
-      expect(initialStock1, 10);
-      expect(initialStock2, 10);
+      for (int i = 0; i < 3; i++) {
+        expect(service.placeOrder(menuId: 1), isTrue);
+      }
 
-      // Order 3 portions of menu 1
-      final success = service.placeOrder(menuId: 1, qty: 3);
-      expect(success, isTrue);
-
-      // Menu 1 stock decremented to 7, Menu 2 untouched at 10
       expect(service.getMenuById(1)!.stock, 7);
       expect(service.getMenuById(2)!.stock, 10);
     });
 
     test('Stock cannot be decremented below 0 and orders blocked when 0', () {
-      // Order remaining 7 of menu 1
-      final success1 = service.placeOrder(menuId: 1, qty: 7);
-      expect(success1, isTrue);
+      for (int i = 0; i < 7; i++) {
+        expect(service.placeOrder(menuId: 1), isTrue);
+      }
       expect(service.getMenuById(1)!.stock, 0);
 
-      // Attempting to order from menu with 0 stock should fail
-      final success2 = service.placeOrder(menuId: 1, qty: 1);
-      expect(success2, isFalse);
+      final blocked = service.placeOrder(menuId: 1);
+      expect(blocked, isFalse);
       expect(service.getMenuById(1)!.stock, 0);
     });
 
     test('Restock cannot exceed 10 portions', () {
-      // Menu 1 currently at 0, restock by 8
       service.restockMenu(1, 8);
       expect(service.getMenuById(1)!.stock, 8);
 
-      // Restock by 5 should be capped at 10 (not 13)
       service.restockMenu(1, 5);
       expect(service.getMenuById(1)!.stock, 10);
     });
@@ -70,11 +63,9 @@ void main() {
     test('updateMenu clamps stock strictly between 0 and 10', () {
       final menu = service.getMenuById(2)!;
 
-      // Try setting stock to 25
       service.updateMenu(menu.copyWith(stock: 25));
       expect(service.getMenuById(2)!.stock, 10);
 
-      // Try setting stock to negative
       service.updateMenu(menu.copyWith(stock: -5));
       expect(service.getMenuById(2)!.stock, 0);
     });
