@@ -13,16 +13,13 @@ class Menu extends Model
         'category_id',
         'name',
         'description',
-        'characteristic',
         'price',
-        'spiciness',
         'image_url',
         'stock',
         'max_slot',
         'min_stock_threshold',
         'is_active',
     ];
-
 
     protected $casts = [
         'price' => 'integer',
@@ -37,11 +34,6 @@ class Menu extends Model
         return $this->belongsTo(Category::class);
     }
 
-    public function variationGroups()
-    {
-        return $this->hasMany(MenuVariationGroup::class);
-    }
-
     public function restockLogs()
     {
         return $this->hasMany(RestockLog::class);
@@ -52,8 +44,8 @@ class Menu extends Model
         return $this->hasMany(SalesSummary::class);
     }
 
-    public function orderItems()
+    public function orders()
     {
-        return $this->hasMany(OrderItem::class);
+        return $this->hasMany(Order::class);
     }
 }

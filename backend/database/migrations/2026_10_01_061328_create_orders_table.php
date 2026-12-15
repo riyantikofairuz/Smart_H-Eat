@@ -11,6 +11,8 @@ return new class extends Migration
         Schema::create('orders', function (Blueprint $table) {
             $table->id();
             $table->string('order_code')->unique();
+            $table->foreignId('menu_id')->nullable()->constrained('menus')->nullOnDelete();
+            $table->string('menu_name')->nullable();
             $table->integer('queue_number')->nullable();
             $table->integer('total_amount');
             $table->string('status');
