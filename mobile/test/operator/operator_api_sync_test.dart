@@ -5,18 +5,18 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:smart_heat/operator/services/operator_api_service.dart';
-import 'package:smart_heat/operator/services/operator_service.dart';
-import 'package:smart_heat/operator/views/operator_main_view.dart';
+import 'package:smart_heat/operator/providers/operator_provider.dart';
+import 'package:smart_heat/operator/screens/operator_main_screen.dart';
 
 void main() {
   setUp(() {
     TestWidgetsFlutterBinding.ensureInitialized();
     OperatorApiService.overrideInstance = null;
-    OperatorService().logout();
+    OperatorProvider().logout();
   });
 
   tearDown(() {
-    OperatorService().logout();
+    OperatorProvider().logout();
     OperatorApiService.overrideInstance = null;
   });
 
@@ -74,11 +74,10 @@ void main() {
                   'category_name': 'Mie Tarempa Kering',
                   'name': 'Mie Tarempa Kering Live DB',
                   'price': 25000,
-                  'image_url': 'assets/menu/mie_tarempa_kering.jpg',
+                  'image_url': 'assets/images/menu/mie-ayam.jpg',
                   'stock': 2,
                   'min_stock_threshold': 2,
                   'is_active': true,
-                  'variation_groups': [],
                 },
               ],
             }),
@@ -134,7 +133,7 @@ void main() {
       );
 
       await tester.pumpWidget(
-        const MaterialApp(home: OperatorMainView()),
+        const MaterialApp(home: OperatorMainScreen()),
       );
       await tester.pumpAndSettle();
 
@@ -143,8 +142,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
       await tester.pumpAndSettle();
 
-      expect(OperatorService().isApiConnected, isTrue);
-      expect(find.textContaining('Pak Kemas Live'), findsOneWidget);
+      expect(OperatorProvider().isApiConnected, isTrue);
+      expect(find.text('Ringkasan operasional'), findsOneWidget);
       expect(find.text('Rp 62.000'), findsOneWidget);
       expect(find.text('2 Porsi'), findsOneWidget);
       expect(find.text('1 Slot Menipis'), findsOneWidget);
