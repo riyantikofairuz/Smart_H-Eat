@@ -22,7 +22,7 @@ class SmartHeatLogo extends StatelessWidget {
     final effectiveHeight = height ?? size;
 
     return Image.asset(
-      'assets/images/smart_heat_logo.png',
+      'assets/images/Logo-Smart-Heat-Banner-Transparent.png',
       width: effectiveWidth,
       height: effectiveHeight,
       fit: BoxFit.contain,
