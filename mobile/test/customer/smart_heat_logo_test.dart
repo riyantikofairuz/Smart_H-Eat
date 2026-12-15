@@ -24,47 +24,55 @@ void main() {
       final imageWidget = tester.widget<Image>(imageFinder);
       expect(imageWidget.image, isA<AssetImage>());
       final assetImage = imageWidget.image as AssetImage;
-      expect(assetImage.assetName, 'assets/images/smart_heat_logo.png');
+      expect(assetImage.assetName, 'assets/images/Logo-Smart-Heat-Banner-Transparent.png');
       expect(imageWidget.fit, BoxFit.contain);
       expect(imageWidget.width, 52);
       expect(imageWidget.height, 52);
     });
 
-    testWidgets('SmartHeatHeader displays SmartHeatLogo when showLogo is true', (
+    testWidgets('SmartHeatHeader displays wide banner image without extra header text', (
       WidgetTester tester,
     ) async {
       await tester.pumpWidget(
-        MaterialApp(
+        const MaterialApp(
           home: Scaffold(
-            body: SmartHeatHeader(
-              pageTitle: 'Customer',
-              showLogo: true,
-              onCartTap: () {},
-            ),
+            body: SmartHeatHeader(),
           ),
         ),
       );
 
-      expect(find.byType(SmartHeatLogo), findsOneWidget);
-      expect(find.byType(Image), findsOneWidget);
+      final bannerFinder = find.byKey(
+        const ValueKey('smart_heat_header_banner'),
+      );
+      expect(bannerFinder, findsOneWidget);
+
+      final bannerImage = tester.widget<Image>(bannerFinder);
+      expect(bannerImage.image, isA<AssetImage>());
+      final assetImage = bannerImage.image as AssetImage;
+      expect(assetImage.assetName, 'assets/images/Logo-Smart-Heat-Banner-Transparent.png');
+      expect(bannerImage.width, double.infinity);
+
+      expect(find.text('Pilih Hidangan'), findsNothing);
+      expect(find.byIcon(Icons.shopping_cart_outlined), findsNothing);
     });
 
-    testWidgets('SmartHeatHeader hides SmartHeatLogo when showLogo is false', (
+    testWidgets('SmartHeatHeader renders back button when onBack is provided', (
       WidgetTester tester,
     ) async {
+      bool tapped = false;
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
             body: SmartHeatHeader(
-              pageTitle: 'Detail Menu',
-              showLogo: false,
-              onBack: () {},
+              onBack: () => tapped = true,
             ),
           ),
         ),
       );
 
-      expect(find.byType(SmartHeatLogo), findsNothing);
+      expect(find.byIcon(Icons.arrow_back_rounded), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.arrow_back_rounded));
+      expect(tapped, isTrue);
     });
   });
 }
