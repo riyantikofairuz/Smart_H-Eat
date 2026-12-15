@@ -5,10 +5,8 @@ namespace Tests\Feature;
 use App\Models\AuditLog;
 use App\Models\Category;
 use App\Models\Menu;
-use App\Models\MenuVariationOption;
 use App\Models\Operator;
 use App\Models\Order;
-use App\Models\OrderItem;
 use App\Models\Payment;
 use App\Models\Promotion;
 use App\Models\SalesSummary;
@@ -28,10 +26,9 @@ class PhaseOneSchemaAndSeedTest extends TestCase
         $this->seed(DatabaseSeeder::class);
 
         $this->assertEquals(2, Operator::count());
-        $this->assertEquals(5, Category::count());
-        $this->assertEquals(7, Menu::count());
+        $this->assertEquals(4, Category::count());
+        $this->assertEquals(20, Menu::count());
         $this->assertEquals(4, Promotion::count());
-        $this->assertGreaterThan(0, MenuVariationOption::count());
 
         $operator = Operator::where('username', 'kemas')->firstOrFail();
         $this->assertTrue(Hash::check('password123', $operator->password));
@@ -40,26 +37,19 @@ class PhaseOneSchemaAndSeedTest extends TestCase
         $this->assertNotEmpty($token);
     }
 
-    public function test_deleting_menu_preserves_historical_order_items_and_sales_summaries(): void
+    public function test_deleting_menu_preserves_historical_orders_and_sales_summaries(): void
     {
         $this->seed(DatabaseSeeder::class);
         $menu = Menu::firstOrFail();
 
         $order = Order::create([
             'order_code' => 'ORD-TEST-001',
+            'menu_id' => $menu->id,
+            'menu_name' => $menu->name,
             'queue_number' => 1,
             'total_amount' => $menu->price,
             'status' => 'paid',
             'paid_at' => now(),
-        ]);
-
-        $orderItem = OrderItem::create([
-            'order_id' => $order->id,
-            'menu_id' => $menu->id,
-            'menu_name' => $menu->name,
-            'price' => $menu->price,
-            'qty' => 1,
-            'subtotal' => $menu->price,
         ]);
 
         $summary = SalesSummary::create([
@@ -72,11 +62,11 @@ class PhaseOneSchemaAndSeedTest extends TestCase
 
         $menu->delete();
 
-        $orderItem->refresh();
+        $order->refresh();
         $summary->refresh();
 
-        $this->assertNull($orderItem->menu_id);
-        $this->assertEquals($menu->name, $orderItem->menu_name);
+        $this->assertNull($order->menu_id);
+        $this->assertEquals($menu->name, $order->menu_name);
         $this->assertNull($summary->menu_id);
         $this->assertEquals($menu->price, $summary->revenue);
     }

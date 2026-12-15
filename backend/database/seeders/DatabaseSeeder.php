@@ -4,8 +4,6 @@ namespace Database\Seeders;
 
 use App\Models\Category;
 use App\Models\Menu;
-use App\Models\MenuVariationGroup;
-use App\Models\MenuVariationOption;
 use App\Models\Operator;
 use App\Models\Promotion;
 use Illuminate\Database\Seeder;
@@ -32,200 +30,206 @@ class DatabaseSeeder extends Seeder
 
         $catalog = [
             [
-                'category' => 'Mie Tarempa Kering',
+                'category' => 'Nasi & Lontong',
                 'sort_order' => 0,
                 'menus' => [
                     [
-                        'name' => 'Mie Tarempa Kering Original',
-                        'description' => 'Mie pipih khas Tarempa disajikan kering tanpa kuah, dengan taburan suwiran ikan tongkol gurih, tauge, dan bawang goreng renyah.',
-                        'characteristic' => 'Kering',
-                        'price' => 25000,
-                        'spiciness' => 'Sedang',
-                        'image_url' => 'assets/images/products/mie_tarempa_kering.jpg',
+                        'name' => 'Nasi Uduk',
+                        'description' => '1 piring (350 g): nasi + bihun + orek + telur iris.',
+                        'price' => 18000,
+                        'image_url' => 'assets/images/menu/nasi-uduk.jpg',
                         'stock' => 10,
                         'max_slot' => 10,
                         'min_stock_threshold' => 2,
-                        'groups' => [
-                            [
-                                'name' => 'Tingkat Kepedasan',
-                                'is_required' => true,
-                                'options' => [
-                                    ['name' => 'Tidak Pedas', 'extra_price' => 0],
-                                    ['name' => 'Sedang', 'extra_price' => 0],
-                                    ['name' => 'Pedas Gurih', 'extra_price' => 0],
-                                    ['name' => 'Ekstra Pedas Nampol', 'extra_price' => 2000],
-                                ],
-                            ],
-                            [
-                                'name' => 'Tambahan / Topping',
-                                'is_required' => false,
-                                'options' => [
-                                    ['name' => 'Telur Dadar Rempah', 'extra_price' => 4000],
-                                    ['name' => 'Kerupuk Kulit Renyah', 'extra_price' => 3000],
-                                ],
-                            ],
-                        ],
                     ],
                     [
-                        'name' => 'Mie Tarempa Kering Spesial',
-                        'description' => 'Mie Tarempa kering lengkap dengan ekstra topping suwiran tongkol pedas dan telur.',
-                        'characteristic' => 'Kering',
-                        'price' => 30000,
-                        'spiciness' => 'Pedas',
-                        'image_url' => 'assets/images/products/mie_tarempa_kering_spesial.jpg',
-                        'stock' => 8,
+                        'name' => 'Nasi Goreng',
+                        'description' => '1 porsi (±200 g) nasi goreng hangat siap saji.',
+                        'price' => 20000,
+                        'image_url' => 'assets/images/menu/nasi-goreng.jpg',
+                        'stock' => 10,
                         'max_slot' => 10,
                         'min_stock_threshold' => 2,
-                        'groups' => [
-                            [
-                                'name' => 'Tingkat Kepedasan',
-                                'is_required' => true,
-                                'options' => [
-                                    ['name' => 'Sedang', 'extra_price' => 0],
-                                    ['name' => 'Ekstra Pedas Nampol', 'extra_price' => 2000],
-                                ],
-                            ],
-                        ],
+                    ],
+                    [
+                        'name' => 'Bubur Ayam',
+                        'description' => '1 mangkok bubur ayam hangat gurih.',
+                        'price' => 15000,
+                        'image_url' => 'assets/images/menu/bubur-ayam.jpg',
+                        'stock' => 10,
+                        'max_slot' => 10,
+                        'min_stock_threshold' => 2,
+                    ],
+                    [
+                        'name' => 'Nasi',
+                        'description' => '1 piring (250 g) nasi putih hangat.',
+                        'price' => 6000,
+                        'image_url' => 'assets/images/menu/nasi-putih.jpg',
+                        'stock' => 10,
+                        'max_slot' => 10,
+                        'min_stock_threshold' => 2,
+                    ],
+                    [
+                        'name' => 'Lontong Sayur',
+                        'description' => '1 porsi lengkap (lontong + sayur + telur + kerupuk).',
+                        'price' => 18000,
+                        'image_url' => 'assets/images/menu/lontong-sayur.jpg',
+                        'stock' => 10,
+                        'max_slot' => 10,
+                        'min_stock_threshold' => 2,
+                    ],
+                    [
+                        'name' => 'Nasi Padang Ayam Pop',
+                        'description' => '1 bungkus (nasi + ayam pop + sayur + sambal).',
+                        'price' => 25000,
+                        'image_url' => 'assets/images/menu/nasi-padang-ayam-pop.jpg',
+                        'stock' => 10,
+                        'max_slot' => 10,
+                        'min_stock_threshold' => 2,
                     ],
                 ],
             ],
             [
-                'category' => 'Mie Tarempa Basah',
+                'category' => 'Sup & Berkuah',
                 'sort_order' => 1,
                 'menus' => [
                     [
-                        'name' => 'Mie Tarempa Basah Original',
-                        'description' => 'Mie Tarempa dengan kuah merah kental gurih pedas khas Kepri berlimpah bumbu rempah dan suwiran ikan tongkol segar.',
-                        'characteristic' => 'Basah',
-                        'price' => 28000,
-                        'spiciness' => 'Pedas',
-                        'image_url' => 'assets/images/products/mie_tarempa_basah.jpg',
+                        'name' => 'Sup Tahu Telur',
+                        'description' => '1 mangkuk sedang sup hangat.',
+                        'price' => 15000,
+                        'image_url' => 'assets/images/menu/sup-tahu-telur.jpg',
                         'stock' => 10,
                         'max_slot' => 10,
                         'min_stock_threshold' => 2,
-                        'groups' => [
-                            [
-                                'name' => 'Tingkat Kepedasan',
-                                'is_required' => true,
-                                'options' => [
-                                    ['name' => 'Sedang', 'extra_price' => 0],
-                                    ['name' => 'Pedas Sambal Ijo', 'extra_price' => 1000],
-                                    ['name' => 'Super Pedas Rawit', 'extra_price' => 2000],
-                                ],
-                            ],
-                        ],
                     ],
                     [
-                        'name' => 'Mie Tarempa Basah Seafood',
-                        'description' => 'Mie Tarempa kuah kental dipadukan udang dan cumi segar.',
-                        'characteristic' => 'Basah',
-                        'price' => 32000,
-                        'spiciness' => 'Sedang',
-                        'image_url' => 'assets/images/products/mie_tarempa_basah_seafood.jpg',
-                        'stock' => 7,
+                        'name' => 'Soto Ayam Bening',
+                        'description' => '1 porsi (400 g) soto ayam kuah bening segar.',
+                        'price' => 20000,
+                        'image_url' => 'assets/images/menu/soto-ayam-bening.jpg',
+                        'stock' => 10,
                         'max_slot' => 10,
                         'min_stock_threshold' => 2,
-                        'groups' => [
-                            [
-                                'name' => 'Tingkat Kepedasan',
-                                'is_required' => true,
-                                'options' => [
-                                    ['name' => 'Sedang', 'extra_price' => 0],
-                                    ['name' => 'Super Pedas Rawit', 'extra_price' => 2000],
-                                ],
-                            ],
-                        ],
+                    ],
+                    [
+                        'name' => 'Bakso Sapi Kuah (Tanpa Mie)',
+                        'description' => '1 mangkuk (5 butir bakso halus + kuah + sayur).',
+                        'price' => 22000,
+                        'image_url' => 'assets/images/menu/bakso-sapi.jpg',
+                        'stock' => 10,
+                        'max_slot' => 10,
+                        'min_stock_threshold' => 2,
+                    ],
+                    [
+                        'name' => 'Rawon Daging Sapi',
+                        'description' => '1 mangkuk (daging + kuah + tauge).',
+                        'price' => 28000,
+                        'image_url' => 'assets/images/menu/rawon-daging.jpg',
+                        'stock' => 10,
+                        'max_slot' => 10,
+                        'min_stock_threshold' => 2,
+                    ],
+                    [
+                        'name' => 'Sayur Sop',
+                        'description' => '1 mangkuk sedang sayur sop segar hangat.',
+                        'price' => 12000,
+                        'image_url' => 'assets/images/menu/sayur-sop.jpg',
+                        'stock' => 10,
+                        'max_slot' => 10,
+                        'min_stock_threshold' => 2,
                     ],
                 ],
             ],
             [
-                'category' => 'Mie Tarempa Lembab',
+                'category' => 'Mie & Tumisan',
                 'sort_order' => 2,
                 'menus' => [
                     [
-                        'name' => 'Mie Tarempa Lembab Original',
-                        'description' => 'Mie Tarempa bertekstur lembab dengan sedikit kuah kental gurih, orak-arik telur, dan suwiran ikan tongkol.',
-                        'characteristic' => 'Lembab',
-                        'price' => 27000,
-                        'spiciness' => 'Sedang',
-                        'image_url' => 'assets/images/products/mie_tarempa_lembab.jpg',
+                        'name' => 'Bihun Goreng Sayur',
+                        'description' => '1 porsi (200 g) bihun goreng sayur hangat.',
+                        'price' => 16000,
+                        'image_url' => 'assets/images/menu/bihun-goreng-sayur.jpg',
                         'stock' => 10,
                         'max_slot' => 10,
                         'min_stock_threshold' => 2,
-                        'groups' => [
-                            [
-                                'name' => 'Tingkat Kepedasan',
-                                'is_required' => true,
-                                'options' => [
-                                    ['name' => 'Tidak Pedas', 'extra_price' => 0],
-                                    ['name' => 'Sedang', 'extra_price' => 0],
-                                    ['name' => 'Pedas Menggelegar', 'extra_price' => 2000],
-                                ],
-                            ],
-                            [
-                                'name' => 'Tambahan / Topping',
-                                'is_required' => false,
-                                'options' => [
-                                    ['name' => 'Telur Mata Sapi', 'extra_price' => 4000],
-                                    ['name' => 'Bakso Ikan', 'extra_price' => 5000],
-                                ],
-                            ],
-                        ],
+                    ],
+                    [
+                        'name' => 'Mie Ayam',
+                        'description' => '1 mangkok standar lengkap.',
+                        'price' => 18000,
+                        'image_url' => 'assets/images/menu/mie-ayam.jpg',
+                        'stock' => 10,
+                        'max_slot' => 10,
+                        'min_stock_threshold' => 2,
+                    ],
+                    [
+                        'name' => 'Capcay Goreng / Kuah (Ayam)',
+                        'description' => '1 porsi piring makan (tanpa nasi).',
+                        'price' => 20000,
+                        'image_url' => 'assets/images/menu/capcay.jpg',
+                        'stock' => 10,
+                        'max_slot' => 10,
+                        'min_stock_threshold' => 2,
                     ],
                 ],
             ],
             [
-                'category' => 'Mie Tarempa Goreng',
+                'category' => 'Lauk & Camilan',
                 'sort_order' => 3,
                 'menus' => [
                     [
-                        'name' => 'Mie Tarempa Goreng',
-                        'description' => 'Mie Tarempa digoreng dengan bumbu spesial kecap gurih wangi wok-hei, disajikan dengan suwiran tongkol, acar mentimun, dan kerupuk.',
-                        'characteristic' => 'Kering',
-                        'price' => 26000,
-                        'spiciness' => 'Tidak Pedas',
-                        'image_url' => 'assets/menu/mie_tarempa_goreng.jpg',
+                        'name' => 'Lemper Ayam',
+                        'description' => '1 bungkus daun pisang.',
+                        'price' => 8000,
+                        'image_url' => 'assets/images/menu/lemper-ayam.jpg',
                         'stock' => 10,
                         'max_slot' => 10,
                         'min_stock_threshold' => 2,
-                        'groups' => [
-                            [
-                                'name' => 'Pilihan Sambal & Jeruk',
-                                'is_required' => false,
-                                'options' => [
-                                    ['name' => 'Ekstra Sambal Rawit Hijau', 'extra_price' => 1500],
-                                    ['name' => 'Jeruk Nipis Segar', 'extra_price' => 1000],
-                                ],
-                            ],
-                        ],
                     ],
-                ],
-            ],
-            [
-                'category' => 'Mie Tarempa Rebus',
-                'sort_order' => 4,
-                'menus' => [
                     [
-                        'name' => 'Mie Tarempa Rebus',
-                        'description' => 'Mie Tarempa dalam kuah kaldu ikan bening segar nan gurih, disajikan hangat dengan sawi hijau, telur, dan irisan cabai rawit.',
-                        'characteristic' => 'Rebus',
-                        'price' => 28000,
-                        'spiciness' => 'Sedang',
-                        'image_url' => 'assets/menu/mie_tarempa_rebus.jpg',
+                        'name' => 'Ayam Geprek',
+                        'description' => '1 potong dada + sambal (tanpa nasi).',
+                        'price' => 18000,
+                        'image_url' => 'assets/images/menu/ayam-geprek.jpg',
                         'stock' => 10,
                         'max_slot' => 10,
                         'min_stock_threshold' => 2,
-                        'groups' => [
-                            [
-                                'name' => 'Tingkat Kepedasan',
-                                'is_required' => true,
-                                'options' => [
-                                    ['name' => 'Tidak Pedas', 'extra_price' => 0],
-                                    ['name' => 'Sedang', 'extra_price' => 0],
-                                    ['name' => 'Pedas Cabai Rawit', 'extra_price' => 1500],
-                                ],
-                            ],
-                        ],
+                    ],
+                    [
+                        'name' => 'Ayam Bakar Taliwang',
+                        'description' => '1 potong (paha/dada besar) (tanpa nasi).',
+                        'price' => 24000,
+                        'image_url' => 'assets/images/menu/ayam-bakar-taliwang.jpg',
+                        'stock' => 10,
+                        'max_slot' => 10,
+                        'min_stock_threshold' => 2,
+                    ],
+                    [
+                        'name' => 'Ayam Goreng',
+                        'description' => '1 potong (±85 g daging + kulit, tanpa tulang) (tanpa nasi).',
+                        'price' => 16000,
+                        'image_url' => 'assets/images/menu/ayam-goreng.jpg',
+                        'stock' => 10,
+                        'max_slot' => 10,
+                        'min_stock_threshold' => 2,
+                    ],
+                    [
+                        'name' => 'Dendeng Balado Basah',
+                        'description' => '1 potong lebar (±100 g) (tanpa nasi).',
+                        'price' => 26000,
+                        'image_url' => 'assets/images/menu/dendeng-balado.jpg',
+                        'stock' => 10,
+                        'max_slot' => 10,
+                        'min_stock_threshold' => 2,
+                    ],
+                    [
+                        'name' => 'Pecel Lele',
+                        'description' => '1 ekor lele + sambal + lalap (tanpa nasi).',
+                        'price' => 17000,
+                        'image_url' => 'assets/images/menu/pecel-lele.jpg',
+                        'stock' => 10,
+                        'max_slot' => 10,
+                        'min_stock_threshold' => 2,
                     ],
                 ],
             ],
@@ -241,14 +245,12 @@ class DatabaseSeeder extends Seeder
             );
 
             foreach ($categoryData['menus'] as $menuData) {
-                $menu = Menu::updateOrCreate(
+                Menu::updateOrCreate(
                     ['name' => $menuData['name']],
                     [
                         'category_id' => $category->id,
                         'description' => $menuData['description'],
-                        'characteristic' => $menuData['characteristic'],
                         'price' => $menuData['price'],
-                        'spiciness' => $menuData['spiciness'],
                         'image_url' => $menuData['image_url'],
                         'stock' => $menuData['stock'],
                         'max_slot' => $menuData['max_slot'],
@@ -256,30 +258,6 @@ class DatabaseSeeder extends Seeder
                         'is_active' => true,
                     ]
                 );
-
-                foreach ($menuData['groups'] as $groupData) {
-                    $group = MenuVariationGroup::updateOrCreate(
-                        [
-                            'menu_id' => $menu->id,
-                            'name' => $groupData['name'],
-                        ],
-                        [
-                            'is_required' => $groupData['is_required'],
-                        ]
-                    );
-
-                    foreach ($groupData['options'] as $optionData) {
-                        MenuVariationOption::updateOrCreate(
-                            [
-                                'group_id' => $group->id,
-                                'name' => $optionData['name'],
-                            ],
-                            [
-                                'extra_price' => $optionData['extra_price'],
-                            ]
-                        );
-                    }
-                }
             }
         }
 
@@ -287,28 +265,28 @@ class DatabaseSeeder extends Seeder
             [
                 'title' => 'Screensaver Utama Smart H-EAT',
                 'media_type' => 'video',
-                'video_url' => 'assets/gemini_generated_video_c5b99b1c.mp4',
+                'video_url' => 'assets/video_promotion.mp4',
                 'display_order' => 0,
                 'is_active' => true,
             ],
             [
-                'title' => 'Promo Spesial Mie Tarempa Hangat',
+                'title' => 'Promo Spesial Sajian Hangat Pilihan',
                 'media_type' => 'image',
-                'video_url' => 'assets/images/banners/banner_1.jpg',
+                'video_url' => 'assets/images/menu/nasi-goreng.jpg',
                 'display_order' => 1,
                 'is_active' => true,
             ],
             [
                 'title' => 'Praktis Pesan Langsung Bayar QRIS',
                 'media_type' => 'image',
-                'video_url' => 'assets/images/banners/banner_2.jpg',
+                'video_url' => 'assets/images/menu/ayam-bakar-taliwang.jpg',
                 'display_order' => 2,
                 'is_active' => true,
             ],
             [
                 'title' => 'Sajian Panas Siap dalam Hitungan Menit',
                 'media_type' => 'image',
-                'video_url' => 'assets/images/banners/banner_3.jpg',
+                'video_url' => 'assets/images/menu/soto-ayam-bening.jpg',
                 'display_order' => 3,
                 'is_active' => true,
             ],
