@@ -4,10 +4,9 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../../shared/constants/app_constants.dart';
-import '../models/banner_item.dart';
-import '../models/cart_item.dart';
-import '../models/kiosk_order_session.dart';
-import '../models/product_item.dart';
+import '../models/banner_model.dart';
+import '../models/kiosk_order_session_model.dart';
+import '../models/product_model.dart';
 
 class KioskApiException implements Exception {
   final String message;
@@ -140,15 +139,7 @@ class KioskApiService {
     }
   }
 
-  Future<KioskOrderSession> checkoutOrder(List<CartItem> items) async {
-    final payloadItems = items.map((item) {
-      return {
-        'menu_id': item.menuId,
-        'qty': item.quantity,
-        'variation_option_ids': item.variationOptionIds,
-      };
-    }).toList();
-
+  Future<KioskOrderSession> checkoutOrder(int menuId) async {
     try {
       final response = await _client
           .post(
@@ -157,7 +148,7 @@ class KioskApiService {
               'Content-Type': 'application/json',
               'Accept': 'application/json',
             },
-            body: jsonEncode({'items': payloadItems}),
+            body: jsonEncode({'menu_id': menuId}),
           )
           .timeout(const Duration(seconds: 15));
 
