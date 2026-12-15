@@ -3,14 +3,16 @@ import 'package:flutter/services.dart';
 
 import 'main_customer.dart';
 import 'main_operator.dart';
-import 'operator/constants/app_colors.dart';
-import 'shared/constants/menu_image_helper.dart';
+import 'shared/theme/app_theme.dart';
+import 'shared/utils/menu_image_helper.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   try {
     await MenuImageHelper.init();
-  } catch (_) {}
+  } catch (error) {
+    debugPrint('MenuImageHelper init error: $error');
+  }
 
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
@@ -36,103 +38,115 @@ class _SmartHeatModeSelectorAppState extends State<SmartHeatModeSelectorApp> {
 
   @override
   Widget build(BuildContext context) {
-    switch (_mode) {
-      case _AppLaunchMode.customer:
-        return const CustomerApp();
-      case _AppLaunchMode.operator:
-        return const OperatorApp();
-      case _AppLaunchMode.selector:
-        return MaterialApp(
-          title: 'Smart H-EAT',
-          debugShowCheckedModeBanner: false,
-          theme: ThemeData(
-            useMaterial3: true,
-            scaffoldBackgroundColor: AppColors.darkbackground,
-            colorScheme: ColorScheme.fromSeed(
-              seedColor: AppColors.primary,
-              primary: AppColors.primary,
-            ),
-          ),
-          home: Scaffold(
-            body: SafeArea(
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 360),
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Image.asset(
-                          'assets/images/smart_heat_logo.png',
-                          height: 72,
-                          errorBuilder: (_, _, _) => const Icon(
-                            Icons.local_fire_department_rounded,
-                            size: 64,
-                            color: AppColors.primary,
-                          ),
+    if (_mode == _AppLaunchMode.customer) {
+      return const CustomerApp();
+    }
+    if (_mode == _AppLaunchMode.operator) {
+      return const OperatorApp();
+    }
+
+    return MaterialApp(
+      title: 'Smart H-EAT',
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.buildThemeData(),
+      home: Scaffold(
+        backgroundColor: AppTheme.background,
+        body: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 400),
+                child: Container(
+                  padding: const EdgeInsets.all(24),
+                  decoration: BoxDecoration(
+                    color: AppTheme.card,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: AppTheme.hairline),
+                    boxShadow: AppTheme.floatingShadow,
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SizedBox(
+                        height: 64,
+                        child: Image.asset(
+                          'assets/images/Logo-Smart-Heat-Banner-Transparent.png',
+                          fit: BoxFit.contain,
+                          errorBuilder: (context, error, stackTrace) {
+                            return const Icon(
+                              Icons.local_fire_department_rounded,
+                              size: 48,
+                              color: AppTheme.accent,
+                            );
+                          },
                         ),
-                        const SizedBox(height: 16),
-                        const Text(
-                          'SMART H-EAT',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 1.0,
-                            color: AppColors.textSecondary,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        const SizedBox(height: 28),
-                        ElevatedButton.icon(
+                      ),
+                      const SizedBox(height: 24),
+                      SizedBox(
+                        height: 48,
+                        child: ElevatedButton(
                           onPressed: () {
-                            setState(() => _mode = _AppLaunchMode.customer);
+                            setState(() {
+                              _mode = _AppLaunchMode.customer;
+                            });
                           },
                           style: ElevatedButton.styleFrom(
-                            foregroundColor: AppColors.primary,
-                            padding: const EdgeInsets.symmetric(vertical: 16),
+                            backgroundColor: AppTheme.accent,
+                            foregroundColor: Colors.white,
+                            elevation: 0,
                             shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
+                              borderRadius: BorderRadius.circular(10),
                             ),
                           ),
-                          label: const Text(
-                            'Mode Customer (Kiosk)',
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
+                          child: Text(
+                            'Customer Kiosk',
+                            style: AppTheme.sans(
+                              size: 15,
+                              weight: FontWeight.w600,
+                              color: Colors.white,
                             ),
                           ),
                         ),
-                        const SizedBox(height: 12),
-                        ElevatedButton.icon(
+                      ),
+                      const SizedBox(height: 12),
+                      SizedBox(
+                        height: 48,
+                        child: OutlinedButton(
                           onPressed: () {
-                            setState(() => _mode = _AppLaunchMode.operator);
+                            setState(() {
+                              _mode = _AppLaunchMode.operator;
+                            });
                           },
-                          style: ElevatedButton.styleFrom(
-                            foregroundColor: AppColors.primary,
-                            padding: const EdgeInsets.symmetric(vertical: 16),
+                          style: OutlinedButton.styleFrom(
+                            backgroundColor: AppTheme.accent,
+                            foregroundColor: Colors.white,
+                            side: const BorderSide(
+                              color: AppTheme.hairlineStrong,
+                            ),
                             shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
+                              borderRadius: BorderRadius.circular(10),
                             ),
                           ),
-                          label: const Text(
-                            'Mode Operator',
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
+                          child: Text(
+                            'Operator',
+                            style: AppTheme.sans(
+                              size: 15,
+                              weight: FontWeight.w500,
+                              color: Colors.white,
                             ),
                           ),
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
               ),
             ),
           ),
-        );
-    }
+        ),
+      ),
+    );
   }
 }
