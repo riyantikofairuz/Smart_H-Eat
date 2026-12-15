@@ -2,7 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../models/banner_item.dart';
+import '../../shared/utils/app_responsive.dart';
+import '../../shared/theme/app_theme.dart';
+import '../models/banner_model.dart';
 
 class BannerCarousel extends StatefulWidget {
   final List<BannerItem> banners;
@@ -45,8 +47,8 @@ class _BannerCarouselState extends State<BannerCarousel> {
       final nextIndex = (_currentIndex + 1) % widget.banners.length;
       _pageController.animateToPage(
         nextIndex,
-        duration: const Duration(milliseconds: 500),
-        curve: Curves.easeInOut,
+        duration: const Duration(milliseconds: 420),
+        curve: Curves.easeOutCubic,
       );
     });
   }
@@ -69,22 +71,27 @@ class _BannerCarouselState extends State<BannerCarousel> {
 
   Widget _buildBannerImage(BannerItem banner) {
     Widget fallback() => Container(
-          color: const Color(0xFFFFECE5),
+          color: CustomerTheme.surfaceRaised,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Center(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 const Icon(
                   Icons.image_outlined,
-                  size: 40,
-                  color: Color(0xFFAB2F00),
+                  size: 28,
+                  color: CustomerTheme.textMuted,
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 8),
                 Text(
                   banner.title,
-                  style: const TextStyle(
-                    color: Color(0xFFAB2F00),
-                    fontWeight: FontWeight.bold,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: CustomerTheme.sans(
+                    size: 13,
+                    weight: FontWeight.w500,
+                    color: CustomerTheme.textSecondary,
                   ),
                 ),
               ],
@@ -114,79 +121,87 @@ class _BannerCarouselState extends State<BannerCarousel> {
       return const SizedBox.shrink();
     }
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      child: AspectRatio(
-        aspectRatio: 698 / 265,
-        child: Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [Color(0xFFAB2F00), Color(0xFFFA842E)],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-            borderRadius: BorderRadius.circular(18),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.08),
-                blurRadius: 8,
-                offset: const Offset(0, 3),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final responsive = AppResponsive.fromConstraints(
+          constraints,
+          context,
+        );
+        final hPad = responsive.horizontalPadding;
+        final aspectRatio = responsive.isCompact
+            ? 2.35
+            : (responsive.isExpanded ? 3.2 : 2.7);
+
+        return Padding(
+          padding: EdgeInsets.symmetric(horizontal: hPad),
+          child: AspectRatio(
+            aspectRatio: aspectRatio,
+            child: Container(
+              decoration: BoxDecoration(
+                color: CustomerTheme.card,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: CustomerTheme.hairline),
+                boxShadow: CustomerTheme.cardShadow,
               ),
-            ],
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(10),
-            child: Stack(
-              children: [
-                PageView.builder(
-                  controller: _pageController,
-                  itemCount: widget.banners.length,
-                  onPageChanged: _onPageChanged,
-                  itemBuilder: (context, index) {
-                    return _buildBannerImage(widget.banners[index]);
-                  },
-                ),
-                Positioned(
-                  bottom: 8,
-                  left: 0,
-                  right: 0,
-                  child: Center(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.35),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: List.generate(widget.banners.length, (index) {
-                          final isActive = index == _currentIndex;
-                          return AnimatedContainer(
-                            duration: const Duration(milliseconds: 300),
-                            margin: const EdgeInsets.symmetric(horizontal: 3),
-                            width: isActive ? 18 : 6,
-                            height: 6,
-                            decoration: BoxDecoration(
-                              color: isActive
-                                  ? const Color(0xFFFA842E)
-                                  : Colors.white.withValues(alpha: 0.7),
-                              borderRadius: BorderRadius.circular(3),
-                            ),
-                          );
-                        }),
+              clipBehavior: Clip.antiAlias,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  PageView.builder(
+                    controller: _pageController,
+                    itemCount: widget.banners.length,
+                    onPageChanged: _onPageChanged,
+                    itemBuilder: (context, index) {
+                      return _buildBannerImage(widget.banners[index]);
+                    },
+                  ),
+                  if (widget.banners.length > 1)
+                    Positioned(
+                      bottom: 12,
+                      left: 0,
+                      right: 0,
+                      child: Center(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.42),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: List.generate(widget.banners.length, (
+                              index,
+                            ) {
+                              final isActive = index == _currentIndex;
+                              return AnimatedContainer(
+                                duration: const Duration(milliseconds: 220),
+                                curve: Curves.easeOutCubic,
+                                margin: const EdgeInsets.symmetric(
+                                  horizontal: 2,
+                                ),
+                                width: isActive ? 16 : 6,
+                                height: 4,
+                                decoration: BoxDecoration(
+                                  color: isActive
+                                      ? Colors.white
+                                      : Colors.white.withValues(alpha: 0.45),
+                                  borderRadius: BorderRadius.circular(2),
+                                ),
+                              );
+                            }),
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }

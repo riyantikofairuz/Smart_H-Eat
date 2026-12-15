@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../shared/utils/app_responsive.dart';
+import '../../shared/theme/app_theme.dart';
+
 class CategoryFilter extends StatelessWidget {
   final List<String> categories;
   final String selectedCategory;
@@ -12,81 +15,122 @@ class CategoryFilter extends StatelessWidget {
     required this.onCategorySelected,
   });
 
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Padding(
-          padding: EdgeInsets.fromLTRB(28, 0, 28, 12),
+  Widget _buildTab({
+    required String category,
+    required bool isSelected,
+    required bool isCompact,
+    bool expandFill = false,
+  }) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: () => onCategorySelected(category),
+        borderRadius: BorderRadius.circular(10),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          curve: Curves.easeOutCubic,
+          height: isCompact ? 36 : 40,
+          padding: expandFill
+              ? const EdgeInsets.symmetric(horizontal: 12)
+              : EdgeInsets.symmetric(horizontal: isCompact ? 16 : 20),
+          decoration: BoxDecoration(
+            color: isSelected ? CustomerTheme.accent : CustomerTheme.card,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: isSelected
+                  ? CustomerTheme.accent
+                  : CustomerTheme.hairlineStrong,
+              width: 1.0,
+            ),
+          ),
+          alignment: Alignment.center,
           child: Text(
-            'KATEGORI MAKANAN',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w900,
-              color: Color(0xFF1A1A1A),
-              letterSpacing: 0.3,
+            category,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: CustomerTheme.sans(
+              size: isCompact ? 13 : 14,
+              weight: isSelected ? FontWeight.w600 : FontWeight.w500,
+              color: isSelected ? Colors.white : CustomerTheme.textSecondary,
             ),
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 28),
-          child: Row(
-            children: categories.map((category) {
-              final isSelected = category == selectedCategory;
-              final isFirst = category == categories.first;
-              return Expanded(
-                child: Padding(
-                  padding: EdgeInsets.only(left: isFirst ? 0 : 14),
-                  child: InkWell(
-                    onTap: () => onCategorySelected(category),
-                    borderRadius: BorderRadius.circular(22),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 200),
-                      height: 44,
-                      decoration: BoxDecoration(
-                        color: isSelected
-                            ? const Color(0xFF313131)
-                            : Colors.transparent,
-                        borderRadius: BorderRadius.circular(22),
-                        border: Border.all(
-                          color: const Color(0xFF313131),
-                          width: 1.8,
-                        ),
-                        boxShadow: isSelected
-                            ? [
-                                BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.12),
-                                  blurRadius: 4,
-                                  offset: const Offset(0, 2),
-                                ),
-                              ]
-                            : null,
-                      ),
-                      child: Center(
-                        child: Text(
-                          category,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: isSelected
-                                ? FontWeight.w700
-                                : FontWeight.w600,
-                            color: isSelected
-                                ? Colors.white
-                                : const Color(0xFF313131),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final responsive = AppResponsive.fromConstraints(constraints, context);
+        final hPad = responsive.horizontalPadding;
+        final totalLabelChars = categories.fold<int>(
+          0,
+          (sum, c) => sum + c.length,
+        );
+        final canFitEqualRow =
+            !responsive.isCompact &&
+            categories.isNotEmpty &&
+            categories.length <= 5 &&
+            totalLabelChars <= 40;
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: EdgeInsets.fromLTRB(hPad, 0, hPad, 8),
+              child: Text(
+                'Kategori makanan',
+                style: CustomerTheme.sans(
+                  size: 13,
+                  weight: FontWeight.w500,
+                  color: CustomerTheme.textMuted,
+                ),
+              ),
+            ),
+            if (canFitEqualRow)
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: hPad),
+                child: Row(
+                  children: [
+                    for (int i = 0; i < categories.length; i++)
+                      Expanded(
+                        child: Padding(
+                          padding: EdgeInsets.only(left: i == 0 ? 0 : 8),
+                          child: _buildTab(
+                            category: categories[i],
+                            isSelected: categories[i] == selectedCategory,
+                            isCompact: false,
+                            expandFill: true,
                           ),
                         ),
                       ),
-                    ),
-                  ),
+                  ],
                 ),
-              );
-            }).toList(),
-          ),
-        ),
-      ],
+              )
+            else
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                physics: const BouncingScrollPhysics(),
+                padding: EdgeInsets.symmetric(horizontal: hPad),
+                child: Row(
+                  children: [
+                    for (int i = 0; i < categories.length; i++)
+                      Padding(
+                        padding: EdgeInsets.only(left: i == 0 ? 0 : 8),
+                        child: _buildTab(
+                          category: categories[i],
+                          isSelected: categories[i] == selectedCategory,
+                          isCompact: responsive.isCompact,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 }
