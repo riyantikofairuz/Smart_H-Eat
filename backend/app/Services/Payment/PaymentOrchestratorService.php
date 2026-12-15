@@ -6,8 +6,6 @@ use App\Models\AuditLog;
 use App\Models\DeviceCommand;
 use App\Models\Menu;
 use App\Models\Order;
-use App\Models\OrderItem;
-use App\Models\OrderItemVariation;
 use App\Models\Payment;
 use App\Models\PaymentLog;
 use App\Models\SalesSummary;
@@ -21,178 +19,64 @@ class PaymentOrchestratorService
         private readonly MidtransQrisService $midtrans,
     ) {}
 
-    public function checkout(array $items): Order
+    public function checkout(int $menuId): Order
     {
-        if ($items === []) {
-            throw new PaymentException('Daftar item pesanan tidak boleh kosong.', 422, 'EMPTY_CART');
+        if ($menuId <= 0) {
+            throw new PaymentException('Menu pesanan tidak valid.', 422, 'INVALID_MENU');
         }
 
         $expiryMinutes = max(1, (int) config('midtrans.expiry_minutes', 5));
 
-        $requestedQtyByMenu = [];
-        foreach ($items as $item) {
-            $menuId = (int) ($item['menu_id'] ?? 0);
-            $qty = (int) ($item['qty'] ?? 0);
-            if ($menuId <= 0 || $qty <= 0) {
-                throw new PaymentException('Item pesanan atau jumlah porsi tidak valid.', 422, 'INVALID_ITEM');
-            }
-            $requestedQtyByMenu[$menuId] = ($requestedQtyByMenu[$menuId] ?? 0) + $qty;
-        }
-
-        ksort($requestedQtyByMenu);
-
-        [$order, $payment, $midtransItems] = DB::transaction(function () use ($items, $requestedQtyByMenu, $expiryMinutes) {
-            $menus = Menu::with('variationGroups.variationOptions')
-                ->whereIn('id', array_keys($requestedQtyByMenu))
-                ->orderBy('id')
+        [$order, $payment, $midtransItems] = DB::transaction(function () use ($menuId, $expiryMinutes) {
+            $menu = Menu::where('id', $menuId)
                 ->lockForUpdate()
-                ->get()
-                ->keyBy('id');
+                ->first();
 
-            foreach ($requestedQtyByMenu as $menuId => $totalNeeded) {
-                $menu = $menus->get($menuId);
-                if (! $menu || ! $menu->is_active) {
-                    throw new PaymentException("Menu dengan ID {$menuId} tidak tersedia.", 422, 'MENU_UNAVAILABLE');
-                }
-                if ($menu->stock < $totalNeeded) {
-                    throw new PaymentException(
-                        "Stok {$menu->name} tidak mencukupi (tersisa {$menu->stock}).",
-                        422,
-                        'INSUFFICIENT_STOCK'
-                    );
-                }
+            if (! $menu || ! $menu->is_active) {
+                throw new PaymentException("Menu dengan ID {$menuId} tidak tersedia.", 422, 'MENU_UNAVAILABLE');
             }
 
-            $preparedItems = [];
-            $midtransItems = [];
-            $grandTotal = 0;
-
-            foreach ($items as $index => $item) {
-                $menu = $menus->get((int) $item['menu_id']);
-                $qty = (int) $item['qty'];
-                $selectedOptionIds = array_values(array_unique(array_map('intval', $item['variation_option_ids'] ?? [])));
-
-                $optionsById = [];
-                foreach ($menu->variationGroups as $group) {
-                    foreach ($group->variationOptions as $opt) {
-                        $optionsById[$opt->id] = [
-                            'group_id' => $group->id,
-                            'group_name' => $group->name,
-                            'option_name' => $opt->name,
-                            'extra_price' => (int) $opt->extra_price,
-                        ];
-                    }
-                }
-
-                $selectedByGroup = [];
-                $selectedVariations = [];
-                $extraUnitTotal = 0;
-
-                foreach ($selectedOptionIds as $optionId) {
-                    if (! isset($optionsById[$optionId])) {
-                        throw new PaymentException(
-                            "Opsi variasi #{$optionId} tidak valid untuk menu {$menu->name}.",
-                            422,
-                            'INVALID_VARIATION_OPTION'
-                        );
-                    }
-                    $meta = $optionsById[$optionId];
-                    $selectedByGroup[$meta['group_id']][] = $optionId;
-                    $selectedVariations[] = $meta;
-                    $extraUnitTotal += $meta['extra_price'];
-                }
-
-                foreach ($menu->variationGroups as $group) {
-                    $pickedCount = count($selectedByGroup[$group->id] ?? []);
-                    if ($group->is_required && $pickedCount === 0) {
-                        throw new PaymentException(
-                            "Variasi wajib '{$group->name}' harus dipilih untuk {$menu->name}.",
-                            422,
-                            'MISSING_REQUIRED_VARIATION'
-                        );
-                    }
-                    if ($group->is_required && $pickedCount > 1) {
-                        throw new PaymentException(
-                            "Variasi '{$group->name}' hanya boleh dipilih satu opsi.",
-                            422,
-                            'MULTIPLE_SINGLE_VARIATION'
-                        );
-                    }
-                }
-
-                $unitPrice = (int) $menu->price + $extraUnitTotal;
-                $subtotal = $unitPrice * $qty;
-                $grandTotal += $subtotal;
-
-                $preparedItems[] = [
-                    'menu' => $menu,
-                    'qty' => $qty,
-                    'base_price' => (int) $menu->price,
-                    'subtotal' => $subtotal,
-                    'variations' => $selectedVariations,
-                ];
-
-                $midtransItems[] = [
-                    'id' => 'ITEM-' . $menu->id . '-' . ($index + 1),
-                    'price' => $unitPrice,
-                    'quantity' => $qty,
-                    'name' => Str::limit($menu->name, 50, ''),
-                ];
+            if ($menu->stock < 1) {
+                throw new PaymentException(
+                    "Stok {$menu->name} sudah habis.",
+                    422,
+                    'INSUFFICIENT_STOCK'
+                );
             }
 
-            $stockReservations = [];
-            foreach ($requestedQtyByMenu as $menuId => $totalNeeded) {
-                $menu = $menus->get($menuId);
-                $before = (int) $menu->stock;
-                $menu->stock = $before - $totalNeeded;
-                $menu->save();
+            $stockBefore = (int) $menu->stock;
+            $menu->stock = $stockBefore - 1;
+            $menu->save();
 
-                $stockReservations[] = [
-                    'menu_id' => $menu->id,
-                    'menu_name' => $menu->name,
-                    'qty_reserved' => $totalNeeded,
-                    'stock_before' => $before,
-                    'stock_after' => (int) $menu->stock,
-                ];
-            }
-
+            $unitPrice = (int) $menu->price;
             $orderCode = $this->generateOrderCode();
 
             $order = Order::create([
                 'order_code' => $orderCode,
+                'menu_id' => $menu->id,
+                'menu_name' => $menu->name,
                 'queue_number' => null,
-                'total_amount' => $grandTotal,
+                'total_amount' => $unitPrice,
                 'status' => 'pending',
                 'expired_at' => now()->addMinutes($expiryMinutes),
                 'paid_at' => null,
             ]);
 
-            foreach ($preparedItems as $prepared) {
-                $orderItem = OrderItem::create([
-                    'order_id' => $order->id,
-                    'menu_id' => $prepared['menu']->id,
-                    'menu_name' => $prepared['menu']->name,
-                    'price' => $prepared['base_price'],
-                    'qty' => $prepared['qty'],
-                    'subtotal' => $prepared['subtotal'],
-                ]);
-
-                foreach ($prepared['variations'] as $variation) {
-                    OrderItemVariation::create([
-                        'order_item_id' => $orderItem->id,
-                        'group_name' => $variation['group_name'],
-                        'option_name' => $variation['option_name'],
-                        'extra_price' => $variation['extra_price'],
-                    ]);
-                }
-            }
+            $midtransItems = [
+                [
+                    'id' => 'MENU-' . $menu->id,
+                    'price' => $unitPrice,
+                    'quantity' => 1,
+                    'name' => Str::limit($menu->name, 50, ''),
+                ],
+            ];
 
             $payment = Payment::create([
                 'order_id' => $order->id,
                 'gateway_order_id' => $order->order_code,
                 'qr_url' => null,
                 'qr_string' => null,
-                'gross_amount' => $grandTotal,
+                'gross_amount' => $unitPrice,
                 'status' => 'pending',
                 'paid_at' => null,
             ]);
@@ -204,8 +88,11 @@ class PaymentOrchestratorService
                 'object_id' => $order->order_code,
                 'result' => 'SUCCESS',
                 'metadata' => [
-                    'total_amount' => $grandTotal,
-                    'reservations' => $stockReservations,
+                    'menu_id' => $menu->id,
+                    'menu_name' => $menu->name,
+                    'total_amount' => $unitPrice,
+                    'stock_before' => $stockBefore,
+                    'stock_after' => (int) $menu->stock,
                 ],
                 'occurred_at' => now(),
             ]);
@@ -254,7 +141,7 @@ class PaymentOrchestratorService
             });
         } catch (Throwable $e) {
             DB::transaction(function () use ($order, $payment, $e) {
-                $lockedOrder = Order::with('orderItems')->lockForUpdate()->find($order->id);
+                $lockedOrder = Order::lockForUpdate()->find($order->id);
                 if ($lockedOrder && $lockedOrder->status === 'pending') {
                     $restored = $this->restoreReservedStock($lockedOrder);
                     $lockedOrder->update(['status' => 'failed']);
@@ -282,7 +169,7 @@ class PaymentOrchestratorService
             throw new PaymentException('Gagal memproses pembuatan QRIS.', 502, 'QRIS_FAILED');
         }
 
-        return $order->fresh(['payment', 'orderItems.itemVariations', 'deviceCommands']);
+        return $order->fresh(['payment', 'deviceCommands']);
     }
 
     public function handleWebhook(array $payload): Order
@@ -346,7 +233,7 @@ class PaymentOrchestratorService
 
     public function getOrderStatus(string $orderCode, bool $syncWithGateway = false): Order
     {
-        $order = Order::with(['payment', 'orderItems.itemVariations', 'deviceCommands'])
+        $order = Order::with(['payment', 'deviceCommands'])
             ->where('order_code', $orderCode)
             ->first();
 
@@ -399,7 +286,7 @@ class PaymentOrchestratorService
         }
 
         if (in_array($order->status, ['cancelled', 'expired'], true)) {
-            return $order->fresh(['payment', 'orderItems.itemVariations', 'deviceCommands']);
+            return $order->fresh(['payment', 'deviceCommands']);
         }
 
         if ($order->payment?->gateway_order_id) {
@@ -456,13 +343,13 @@ class PaymentOrchestratorService
         string $source = 'SYSTEM',
     ): Order {
         return DB::transaction(function () use ($orderCode, $transactionStatus, $fraudStatus, $source) {
-            $order = Order::with(['payment', 'orderItems'])
+            $order = Order::with('payment')
                 ->where('order_code', $orderCode)
                 ->lockForUpdate()
                 ->firstOrFail();
 
             if ($order->status !== 'pending') {
-                return $order->fresh(['payment', 'orderItems.itemVariations', 'deviceCommands']);
+                return $order->fresh(['payment', 'deviceCommands']);
             }
 
             $isSettled = $transactionStatus === 'settlement'
@@ -500,6 +387,8 @@ class PaymentOrchestratorService
                     'object_id' => $order->order_code,
                     'result' => 'SUCCESS',
                     'metadata' => [
+                        'menu_id' => $order->menu_id,
+                        'menu_name' => $order->menu_name,
                         'total_amount' => $order->total_amount,
                         'queue_number' => $nextQueueNumber,
                         'source' => $source,
@@ -544,90 +433,67 @@ class PaymentOrchestratorService
                 ]);
             }
 
-            return $order->fresh(['payment', 'orderItems.itemVariations', 'deviceCommands']);
+            return $order->fresh(['payment', 'deviceCommands']);
         });
     }
 
     private function restoreReservedStock(Order $order): array
     {
-        $qtyByMenu = [];
-        foreach ($order->orderItems as $item) {
-            if ($item->menu_id !== null) {
-                $qtyByMenu[(int) $item->menu_id] = ($qtyByMenu[(int) $item->menu_id] ?? 0) + (int) $item->qty;
-            }
-        }
-
-        if ($qtyByMenu === []) {
+        if ($order->menu_id === null) {
             return [];
         }
 
-        ksort($qtyByMenu);
-
-        $menus = Menu::whereIn('id', array_keys($qtyByMenu))
-            ->orderBy('id')
+        $menu = Menu::where('id', (int) $order->menu_id)
             ->lockForUpdate()
-            ->get()
-            ->keyBy('id');
+            ->first();
 
-        $restored = [];
-        foreach ($qtyByMenu as $menuId => $qty) {
-            $menu = $menus->get($menuId);
-            if ($menu) {
-                $before = (int) $menu->stock;
-                $menu->stock = $before + $qty;
-                $menu->save();
-
-                $restored[] = [
-                    'menu_id' => $menu->id,
-                    'menu_name' => $menu->name,
-                    'qty_restored' => $qty,
-                    'stock_before' => $before,
-                    'stock_after' => (int) $menu->stock,
-                ];
-            }
+        if (! $menu) {
+            return [];
         }
 
-        return $restored;
+        $before = (int) $menu->stock;
+        $menu->stock = $before + 1;
+        $menu->save();
+
+        return [
+            [
+                'menu_id' => $menu->id,
+                'menu_name' => $menu->name,
+                'qty_restored' => 1,
+                'stock_before' => $before,
+                'stock_after' => (int) $menu->stock,
+            ],
+        ];
     }
 
     private function recordSalesSummary(Order $order, string $summaryDate): void
     {
-        $grouped = [];
-        foreach ($order->orderItems as $item) {
-            if ($item->menu_id === null) {
-                continue;
-            }
-            $menuId = (int) $item->menu_id;
-            if (! isset($grouped[$menuId])) {
-                $grouped[$menuId] = ['qty_sold' => 0, 'revenue' => 0];
-            }
-            $grouped[$menuId]['qty_sold'] += (int) $item->qty;
-            $grouped[$menuId]['revenue'] += (int) $item->subtotal;
+        if ($order->menu_id === null) {
+            return;
         }
 
-        ksort($grouped);
+        $menuId = (int) $order->menu_id;
+        $revenue = (int) $order->total_amount;
 
-        foreach ($grouped as $menuId => $totals) {
-            $summary = SalesSummary::where('menu_id', $menuId)
-                ->whereDate('summary_date', $summaryDate)
-                ->lockForUpdate()
-                ->first();
+        $summary = SalesSummary::where('menu_id', $menuId)
+            ->whereDate('summary_date', $summaryDate)
+            ->lockForUpdate()
+            ->first();
 
-            if ($summary) {
-                $summary->update([
-                    'qty_sold' => (int) $summary->qty_sold + $totals['qty_sold'],
-                    'revenue' => (int) $summary->revenue + $totals['revenue'],
-                    'order_count' => (int) $summary->order_count + 1,
-                ]);
-            } else {
-                SalesSummary::create([
-                    'menu_id' => $menuId,
-                    'summary_date' => $summaryDate,
-                    'qty_sold' => $totals['qty_sold'],
-                    'revenue' => $totals['revenue'],
-                    'order_count' => 1,
-                ]);
-            }
+        if ($summary) {
+            $summary->update([
+                'qty_sold' => (int) $summary->qty_sold + 1,
+                'revenue' => (int) $summary->revenue + $revenue,
+                'order_count' => (int) $summary->order_count + 1,
+            ]);
+        } else {
+            SalesSummary::create([
+                'menu_id' => $menuId,
+                'summary_date' => $summaryDate,
+                'qty_sold' => 1,
+                'revenue' => $revenue,
+                'order_count' => 1,
+            ]);
         }
     }
 

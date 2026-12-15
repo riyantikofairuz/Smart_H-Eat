@@ -36,8 +36,7 @@ class CatalogController extends Controller
             ->with([
                 'menus' => fn ($query) => $query
                     ->where('is_active', true)
-                    ->orderBy('id')
-                    ->with('variationGroups.variationOptions'),
+                    ->orderBy('id'),
             ])
             ->orderBy('sort_order')
             ->orderBy('id')
@@ -52,24 +51,12 @@ class CatalogController extends Controller
                     'category_name' => $category->name,
                     'name' => $menu->name,
                     'description' => $menu->description,
-                    'characteristic' => $menu->characteristic,
                     'price' => $menu->price,
-                    'spiciness' => $menu->spiciness,
                     'image_url' => $menu->image_url,
                     'stock' => $menu->stock,
                     'max_slot' => $menu->max_slot,
                     'min_stock_threshold' => $menu->min_stock_threshold,
                     'is_available' => $menu->stock > 0,
-                    'variation_groups' => $menu->variationGroups->map(fn ($group) => [
-                        'id' => $group->id,
-                        'name' => $group->name,
-                        'is_required' => $group->is_required,
-                        'options' => $group->variationOptions->map(fn ($opt) => [
-                            'id' => $opt->id,
-                            'name' => $opt->name,
-                            'extra_price' => $opt->extra_price,
-                        ])->values(),
-                    ])->values(),
                 ])->values(),
             ]);
 

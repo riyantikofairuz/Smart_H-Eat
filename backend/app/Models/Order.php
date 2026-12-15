@@ -11,6 +11,8 @@ class Order extends Model
 
     protected $fillable = [
         'order_code',
+        'menu_id',
+        'menu_name',
         'queue_number',
         'total_amount',
         'status',
@@ -19,15 +21,16 @@ class Order extends Model
     ];
 
     protected $casts = [
+        'menu_id' => 'integer',
         'queue_number' => 'integer',
         'total_amount' => 'integer',
         'expired_at' => 'datetime',
         'paid_at' => 'datetime',
     ];
 
-    public function orderItems()
+    public function menu()
     {
-        return $this->hasMany(OrderItem::class);
+        return $this->belongsTo(Menu::class);
     }
 
     public function payment()

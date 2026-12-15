@@ -43,10 +43,10 @@ class PaymentFlowTest extends TestCase
         $catalogResponse = $this->getJson('/api/v1/catalog');
         $catalogResponse->assertOk()
             ->assertJsonPath('success', true)
-            ->assertJsonCount(5, 'data.categories');
+            ->assertJsonCount(4, 'data.categories');
     }
 
-    public function test_checkout_reserves_stock_calculates_variations_and_generates_qris(): void
+    public function test_checkout_reserves_one_portion_and_generates_qris(): void
     {
         Http::fake([
             'https://api.sandbox.midtrans.com/v2/charge' => function ($request) {
@@ -70,86 +70,46 @@ class PaymentFlowTest extends TestCase
             },
         ]);
 
-        $menu = Menu::with('variationGroups.variationOptions')
-            ->where('name', 'Mie Tarempa Kering Original')
-            ->firstOrFail();
-
+        $menu = Menu::where('name', 'Nasi Uduk')->firstOrFail();
         $initialStock = $menu->stock;
-        $spicyExtraOption = $menu->variationGroups
-            ->firstWhere('name', 'Tingkat Kepedasan')
-            ->variationOptions
-            ->firstWhere('name', 'Ekstra Pedas Nampol');
-
-        $toppingOption = $menu->variationGroups
-            ->firstWhere('name', 'Tambahan / Topping')
-            ->variationOptions
-            ->firstWhere('name', 'Telur Dadar Rempah');
-
-        $expectedUnitPrice = $menu->price + $spicyExtraOption->extra_price + $toppingOption->extra_price;
-        $expectedTotal = $expectedUnitPrice * 2;
 
         $response = $this->postJson('/api/v1/orders/checkout', [
-            'items' => [
-                [
-                    'menu_id' => $menu->id,
-                    'qty' => 2,
-                    'variation_option_ids' => [$spicyExtraOption->id, $toppingOption->id],
-                ],
-            ],
+            'menu_id' => $menu->id,
         ]);
 
         $response->assertCreated()
             ->assertJsonPath('success', true)
-            ->assertJsonPath('data.total_amount', $expectedTotal)
+            ->assertJsonPath('data.menu_id', $menu->id)
+            ->assertJsonPath('data.menu_name', $menu->name)
+            ->assertJsonPath('data.total_amount', $menu->price)
             ->assertJsonPath('data.status', 'pending')
             ->assertJsonPath('data.payment.qr_string', '00020101021226670016COM.MIDTRANS.WWW')
             ->assertJsonPath('data.payment.qr_url', 'https://api.sandbox.midtrans.com/v2/qris/test/qr-code');
 
         $menu->refresh();
-        $this->assertEquals($initialStock - 2, $menu->stock);
+        $this->assertEquals($initialStock - 1, $menu->stock);
         $this->assertDatabaseHas('audit_logs', ['action' => 'ORDER_CREATED', 'result' => 'SUCCESS']);
         $this->assertDatabaseHas('audit_logs', ['action' => 'QRIS_GENERATED', 'result' => 'SUCCESS']);
     }
 
-    public function test_checkout_rejects_insufficient_stock_or_missing_required_variation(): void
+    public function test_checkout_rejects_out_of_stock_or_unavailable_menu(): void
     {
-        $menu = Menu::with('variationGroups.variationOptions')
-            ->where('name', 'Mie Tarempa Kering Original')
-            ->firstOrFail();
+        $menu = Menu::where('name', 'Nasi Uduk')->firstOrFail();
+        $menu->update(['stock' => 0]);
 
-        $missingRequired = $this->postJson('/api/v1/orders/checkout', [
-            'items' => [
-                [
-                    'menu_id' => $menu->id,
-                    'qty' => 1,
-                    'variation_option_ids' => [],
-                ],
-            ],
+        $outOfStock = $this->postJson('/api/v1/orders/checkout', [
+            'menu_id' => $menu->id,
         ]);
 
-        $missingRequired->assertStatus(422)
-            ->assertJsonPath('error_code', 'MISSING_REQUIRED_VARIATION');
-
-        $requiredOption = $menu->variationGroups
-            ->firstWhere('is_required', true)
-            ->variationOptions
-            ->first();
-
-        $overStock = $this->postJson('/api/v1/orders/checkout', [
-            'items' => [
-                [
-                    'menu_id' => $menu->id,
-                    'qty' => 99,
-                    'variation_option_ids' => [$requiredOption->id],
-                ],
-            ],
-        ]);
-
-        $overStock->assertStatus(422)
+        $outOfStock->assertStatus(422)
             ->assertJsonPath('error_code', 'INSUFFICIENT_STOCK');
 
-        $menu->refresh();
-        $this->assertEquals(10, $menu->stock);
+        $unavailable = $this->postJson('/api/v1/orders/checkout', [
+            'menu_id' => 99999,
+        ]);
+
+        $unavailable->assertStatus(422)
+            ->assertJsonPath('error_code', 'MENU_UNAVAILABLE');
     }
 
     public function test_midtrans_failure_rolls_back_reserved_stock_cleanly(): void
@@ -161,19 +121,10 @@ class PaymentFlowTest extends TestCase
             ], 500),
         ]);
 
-        $menu = Menu::with('variationGroups.variationOptions')
-            ->where('name', 'Mie Tarempa Kering Original')
-            ->firstOrFail();
-        $requiredOption = $menu->variationGroups->firstWhere('is_required', true)->variationOptions->first();
+        $menu = Menu::where('name', 'Nasi Uduk')->firstOrFail();
 
         $response = $this->postJson('/api/v1/orders/checkout', [
-            'items' => [
-                [
-                    'menu_id' => $menu->id,
-                    'qty' => 3,
-                    'variation_option_ids' => [$requiredOption->id],
-                ],
-            ],
+            'menu_id' => $menu->id,
         ]);
 
         $response->assertStatus(502)
@@ -186,7 +137,7 @@ class PaymentFlowTest extends TestCase
 
     public function test_webhook_rejects_invalid_signature_and_processes_valid_settlement_idempotently(): void
     {
-        $orderCode = $this->createSamplePendingOrder(qty: 2);
+        $orderCode = $this->createSamplePendingOrder();
         $order = Order::where('order_code', $orderCode)->firstOrFail();
         $grossAmount = (string) $order->total_amount;
 
@@ -230,11 +181,13 @@ class PaymentFlowTest extends TestCase
         $this->assertEquals(1, DeviceCommand::where('order_id', $order->id)->count());
 
         $summary = SalesSummary::firstOrFail();
-        $this->assertEquals(2, $summary->qty_sold);
+        $this->assertEquals(1, $summary->qty_sold);
         $this->assertEquals(1, $summary->order_count);
 
         $pendingCmds = $this->getJson('/api/v1/device/commands/pending');
-        $pendingCmds->assertOk()->assertJsonCount(1, 'data');
+        $pendingCmds->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.menu_name', 'Nasi Uduk');
         $cmdId = $pendingCmds->json('data.0.command_id');
 
         $this->postJson("/api/v1/device/commands/{$cmdId}/ack", ['status' => 'executed'])
@@ -251,9 +204,9 @@ class PaymentFlowTest extends TestCase
             ], 200),
         ]);
 
-        $orderCode1 = $this->createSamplePendingOrder(qty: 2);
-        $menu = Menu::where('name', 'Mie Tarempa Kering Original')->firstOrFail();
-        $this->assertEquals(8, $menu->stock);
+        $orderCode1 = $this->createSamplePendingOrder();
+        $menu = Menu::where('name', 'Nasi Uduk')->firstOrFail();
+        $this->assertEquals(9, $menu->stock);
 
         $this->postJson("/api/v1/orders/{$orderCode1}/cancel")
             ->assertOk()
@@ -261,8 +214,8 @@ class PaymentFlowTest extends TestCase
 
         $this->assertEquals(10, $menu->fresh()->stock);
 
-        $orderCode2 = $this->createSamplePendingOrder(qty: 3);
-        $this->assertEquals(7, $menu->fresh()->stock);
+        $orderCode2 = $this->createSamplePendingOrder();
+        $this->assertEquals(9, $menu->fresh()->stock);
 
         Order::where('order_code', $orderCode2)->update([
             'expired_at' => now()->subMinute(),
@@ -277,7 +230,7 @@ class PaymentFlowTest extends TestCase
 
     public function test_status_endpoint_supports_direct_gateway_sync_fallback(): void
     {
-        $orderCode = $this->createSamplePendingOrder(qty: 1);
+        $orderCode = $this->createSamplePendingOrder();
 
         Http::fake([
             "https://api.sandbox.midtrans.com/v2/{$orderCode}/status" => Http::response([
@@ -294,27 +247,14 @@ class PaymentFlowTest extends TestCase
             ->assertJsonPath('data.queue_number', 'A-01');
     }
 
-    private function createSamplePendingOrder(int $qty): string
+    private function createSamplePendingOrder(): string
     {
         config(['midtrans.mock_mode' => true]);
 
-        $menu = Menu::with('variationGroups.variationOptions')
-            ->where('name', 'Mie Tarempa Kering Original')
-            ->firstOrFail();
-
-        $requiredOption = $menu->variationGroups
-            ->firstWhere('is_required', true)
-            ->variationOptions
-            ->firstWhere('extra_price', 0);
+        $menu = Menu::where('name', 'Nasi Uduk')->firstOrFail();
 
         $response = $this->postJson('/api/v1/orders/checkout', [
-            'items' => [
-                [
-                    'menu_id' => $menu->id,
-                    'qty' => $qty,
-                    'variation_option_ids' => [$requiredOption->id],
-                ],
-            ],
+            'menu_id' => $menu->id,
         ])->assertCreated();
 
         config(['midtrans.mock_mode' => false]);
