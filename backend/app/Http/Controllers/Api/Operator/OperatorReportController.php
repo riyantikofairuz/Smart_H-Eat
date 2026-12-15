@@ -12,13 +12,15 @@ class OperatorReportController extends Controller
 {
     public function orders(): JsonResponse
     {
-        $orders = Order::with(['orderItems.itemVariations', 'payment'])
+        $orders = Order::with('payment')
             ->latest('id')
             ->limit(50)
             ->get()
             ->map(fn (Order $order) => [
                 'order_id' => $order->id,
                 'order_code' => $order->order_code,
+                'menu_id' => $order->menu_id ?? 0,
+                'menu_name' => $order->menu_name ?? '',
                 'queue_number' => $order->queue_number
                     ? 'A-' . str_pad((string) $order->queue_number, 2, '0', STR_PAD_LEFT)
                     : '-',
@@ -26,22 +28,6 @@ class OperatorReportController extends Controller
                 'status' => $this->mapOrderUiStatus($order->status),
                 'raw_status' => $order->status,
                 'paid_at' => ($order->paid_at ?? $order->created_at)?->toIso8601String(),
-                'items' => $order->orderItems->map(fn ($item) => [
-                    'order_item_id' => $item->id,
-                    'order_id' => $order->id,
-                    'menu_id' => $item->menu_id ?? 0,
-                    'menu_name' => $item->menu_name,
-                    'price' => $item->price,
-                    'qty' => $item->qty,
-                    'subtotal' => $item->subtotal,
-                    'variations' => $item->itemVariations->map(fn ($v) => [
-                        'order_item_variation_id' => $v->id,
-                        'order_item_id' => $item->id,
-                        'group_name' => $v->group_name,
-                        'option_name' => $v->option_name,
-                        'extra_price' => $v->extra_price,
-                    ])->values(),
-                ])->values(),
             ]);
 
         return response()->json([
@@ -94,8 +80,7 @@ class OperatorReportController extends Controller
             ];
         }
 
-        $paidOrders = Order::with('orderItems')
-            ->where('status', 'paid')
+        $paidOrders = Order::where('status', 'paid')
             ->whereBetween('paid_at', [$start, $end])
             ->get();
 
@@ -114,34 +99,28 @@ class OperatorReportController extends Controller
         ];
 
         foreach ($paidOrders as $order) {
-            $totalRevenue += (int) $order->total_amount;
+            $amount = (int) $order->total_amount;
+            $totalRevenue += $amount;
+            $totalPortions += 1;
             $paidAt = $order->paid_at ?? $order->created_at ?? $now;
 
-            $orderPortions = 0;
-            foreach ($order->orderItems as $item) {
-                $qty = (int) $item->qty;
-                $subtotal = (int) $item->subtotal;
-                $orderPortions += $qty;
-                $totalPortions += $qty;
-
-                $menuName = $item->menu_name;
-                if (! isset($menuAggregates[$menuName])) {
-                    $menuAggregates[$menuName] = [
-                        'menu_name' => $menuName,
-                        'portions_sold' => 0,
-                        'total_revenue' => 0,
-                    ];
-                }
-                $menuAggregates[$menuName]['portions_sold'] += $qty;
-                $menuAggregates[$menuName]['total_revenue'] += $subtotal;
+            $menuName = $order->menu_name ?: 'Menu';
+            if (! isset($menuAggregates[$menuName])) {
+                $menuAggregates[$menuName] = [
+                    'menu_name' => $menuName,
+                    'portions_sold' => 0,
+                    'total_revenue' => 0,
+                ];
             }
+            $menuAggregates[$menuName]['portions_sold'] += 1;
+            $menuAggregates[$menuName]['total_revenue'] += $amount;
 
             if ($period === 'daily') {
                 $bucketKey = $this->resolveDailyHourBucket((int) $paidAt->format('G'));
-                $buckets[$bucketKey] += $orderPortions;
+                $buckets[$bucketKey] += 1;
             } elseif ($period === 'weekly') {
                 $bucketKey = $dayNames[(int) $paidAt->dayOfWeekIso] ?? 'Sen';
-                $buckets[$bucketKey] += $orderPortions;
+                $buckets[$bucketKey] += 1;
             } else {
                 $dayOfMonth = (int) $paidAt->day;
                 $bucketKey = match (true) {
@@ -150,7 +129,7 @@ class OperatorReportController extends Controller
                     $dayOfMonth <= 21 => 'M-3',
                     default => 'M-4',
                 };
-                $buckets[$bucketKey] += $orderPortions;
+                $buckets[$bucketKey] += 1;
             }
         }
 
